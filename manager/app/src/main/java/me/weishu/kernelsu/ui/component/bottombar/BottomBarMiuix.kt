@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
@@ -71,6 +72,8 @@ fun BottomBarMiuix(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val currentKernelTool = LocalKernelTool.current
     val haptic = LocalHapticFeedback.current
+    val settingsRepo = remember { SettingsRepositoryImpl() }
+    var showTips by remember { mutableStateOf(!settingsRepo.bottomBarToolTipsShown) }
     var showToolSelectDialog by remember { mutableStateOf(false) }
     val longPressTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
     val layoutDirection = LocalLayoutDirection.current
@@ -92,6 +95,7 @@ fun BottomBarMiuix(
         detectTapGestures { }
     }
     if (!enableFloatingBottomBar) {
+      Box {
         GlassNavigationBar(
             items = items.mapIndexed { index, item ->
                 GlassNavigationItem(
@@ -119,6 +123,8 @@ fun BottomBarMiuix(
                             }
                             if (up == null) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                settingsRepo.bottomBarToolTipsShown = true
+                                showTips = false
                                 showToolSelectDialog = true
                             } else {
                                 up.consume()
@@ -130,6 +136,15 @@ fun BottomBarMiuix(
                     }
                 ),
         )
+        if (showTips) {
+            KernelToolTipsMiuix(
+                onDismiss = {
+                    showTips = false
+                    settingsRepo.bottomBarToolTipsShown = true
+                }
+            )
+        }
+      }
     } else {
         val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
@@ -156,6 +171,8 @@ fun BottomBarMiuix(
                                     detectTapGestures(
                                         onLongPress = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            settingsRepo.bottomBarToolTipsShown = true
+                                            showTips = false
                                             showToolSelectDialog = true
                                         },
                                         onTap = {
@@ -180,6 +197,14 @@ fun BottomBarMiuix(
                     } else {
                         icon()
                     }
+                    if (index == 2 && showTips) {
+                        KernelToolTipsMiuix(
+                            onDismiss = {
+                                showTips = false
+                                settingsRepo.bottomBarToolTipsShown = true
+                            }
+                        )
+                    }
                     Text(
                         text = item.label,
                         fontSize = 11.sp,
@@ -197,7 +222,9 @@ fun BottomBarMiuix(
         show = showToolSelectDialog,
         currentTool = currentKernelTool,
         onSelected = { tool ->
-            SettingsRepositoryImpl().bottomBarKernelTool = tool.id
+            settingsRepo.bottomBarKernelTool = tool.id
+            settingsRepo.bottomBarToolTipsShown = true
+            showTips = false
         },
         onDismissRequest = {
             showToolSelectDialog = false
