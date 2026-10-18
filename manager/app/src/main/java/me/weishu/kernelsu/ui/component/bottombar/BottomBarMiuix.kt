@@ -134,6 +134,7 @@ enum class BottomBarDestination(
 ) {
     Home(R.string.home, MiuixIcons.Symbol.HomeScreen.toImageVector()),
     SuperUser(R.string.superuser, MiuixIcons.Symbol.PrivacySecurity.toImageVector()),
+    Kconfig(R.string.kconfig_title, MiuixIcons.Symbol.RepairMode.toImageVector()),
     Module(R.string.module, MiuixIcons.Symbol.OuterScreenApps.toImageVector(weight = SymbolWeights.Max)),
     Setting(R.string.settings, MiuixIcons.Symbol.AppSettings.toImageVector())
 }
