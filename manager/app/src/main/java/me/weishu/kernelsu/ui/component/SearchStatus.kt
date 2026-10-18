@@ -10,7 +10,10 @@ data class SearchStatus(
     val resultStatus: ResultStatus = ResultStatus.DEFAULT
 ) {
     fun isCollapsed() = current == Status.COLLAPSED
-    fun shouldExpand() = current == Status.EXPANDED
+    fun shouldExpand() = current == Status.EXPANDED || current == Status.EXPANDING
+    fun shouldCollapsed() = current == Status.COLLAPSED || current == Status.COLLAPSING
+    fun isAnimatingExpand() = current == Status.EXPANDING
+    fun isExpanded() = shouldExpand() || searchText.isNotEmpty()
 
     enum class Status { EXPANDED, COLLAPSED }
     enum class ResultStatus { DEFAULT, EMPTY, LOAD, SHOW }
