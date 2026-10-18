@@ -68,8 +68,11 @@ fun ModulePager(
             viewModel.refreshEnvironmentState()
             viewModel.initializePreferences()
             val state = viewModel.uiState.value
-            if (!state.hasLoaded && !state.isRefreshing) {
-                viewModel.fetchModuleList()
+            if ((!state.hasLoaded || viewModel.isNeedRefresh) && !state.isRefreshing) {
+                viewModel.fetchModuleList(
+                    updateCheck = ModuleViewModel.UpdateCheck.Await,
+                    resort = !state.hasLoaded,
+                )
             }
             if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionRequested) {
                 notificationPermissionRequested = true
