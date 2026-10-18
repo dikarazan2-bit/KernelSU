@@ -133,6 +133,7 @@ fun HomePagerMiuix(
                 appName = state.appName,
                 scrollBehavior = scrollBehavior,
                 backdrop = backdrop,
+                navigator = navigator,
             )
         },
         popupHost = { },
@@ -239,6 +240,7 @@ private fun TopBar(
     appName: String,
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
+    navigator: Navigator,
 ) {
     GlassTopAppBar(
         expandable = !shouldShowSplitPane(),
@@ -249,6 +251,15 @@ private fun TopBar(
         backdrop = backdrop,
         progressiveBlur = true,
         title = appName,
+        navigationIcon = {
+            IconButton(onClick = { navigator.push(Route.Kallsyms) }) {
+                Icon(
+                    imageVector = Icons.Outlined.DataObject,
+                    contentDescription = "kallsyms",
+                    tint = colorScheme.onSurface,
+                )
+            }
+        },
         actions = {
             RebootListPopupMiuix()
         },
