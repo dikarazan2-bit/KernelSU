@@ -268,6 +268,7 @@ fun ModulePagerMiuix(
     }
 
     val listState = rememberLazyListState()
+    val searchListState = rememberLazyListState()
     val refreshTick = remember { mutableIntStateOf(0) }
 
     val backdrop = rememberBlurBackdrop(enableBlur)
@@ -507,6 +508,18 @@ fun ModulePagerMiuix(
         if (!uiState.magiskInstalled) {
             searchStatus.SearchPager(
                 onSearchStatusChange = actions.onSearchStatusChange,
+                defaultResult = { searchListState, searchPadding ->
+                    ModuleList(
+                        listState = searchListState,
+                        modifier = Modifier.fillMaxSize(),
+                        modules = modules,
+                        updateInfoMap = uiState.updateInfo,
+                        actions = actions,
+                        onModuleAddShortcut = ::onModuleAddShortcut,
+                        onExportModule = onExportModuleClicked,
+                        contentPadding = searchPadding.withContentPadding(extraTop = 6.dp),
+                    )
+                },
             ) { searchListState, searchPadding ->
                 ModuleList(
                     listState = searchListState,
@@ -515,6 +528,7 @@ fun ModulePagerMiuix(
                     updateInfoMap = uiState.updateInfo,
                     actions = actions,
                     onModuleAddShortcut = ::onModuleAddShortcut,
+                    onExportModule = onExportModuleClicked,
                     contentPadding = searchPadding.withContentPadding(extraTop = 6.dp),
                 )
             }
