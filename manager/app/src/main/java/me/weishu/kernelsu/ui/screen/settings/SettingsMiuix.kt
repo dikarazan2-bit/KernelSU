@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import me.weishu.kernelsu.ui.component.bottombar.RegisterTabReselect
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -144,6 +145,20 @@ fun SettingPagerMiuix(
                                 },
                                 checked = uiState.modulePreflashInspection,
                                 onCheckedChange = actions.onSetModulePreflashInspection
+                            )
+                            SwitchPreference(
+                                title = stringResource(R.string.settings_module_auto_hot_install),
+                                summary = stringResource(R.string.settings_module_auto_hot_install_summary),
+                                startAction = {
+                                    Icon(
+                                        Icons.Rounded.Bolt,
+                                        modifier = Modifier.padding(end = 6.dp),
+                                        contentDescription = stringResource(R.string.settings_module_auto_hot_install),
+                                        tint = colorScheme.onBackground
+                                    )
+                                },
+                                checked = uiState.moduleAutoHotInstall,
+                                onCheckedChange = actions.onSetModuleAutoHotInstall
                             )
                         }
                     }
