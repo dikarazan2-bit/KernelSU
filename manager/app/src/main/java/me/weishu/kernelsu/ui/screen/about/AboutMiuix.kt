@@ -85,6 +85,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
+import androidx.compose.ui.layout.ContentScale
 
 @Composable
 fun AboutScreenMiuix(
@@ -290,6 +291,7 @@ private fun AboutContent(
                     modifier = Modifier.requiredSize(140.dp),
                     painter = painterResource(id = state.appIconRes),
                     contentDescription = null,
+                    contentScale = ContentScale.Fit
                 )
             }
             Text(
