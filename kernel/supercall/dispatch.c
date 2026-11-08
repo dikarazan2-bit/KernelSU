@@ -895,9 +895,7 @@ static int do_get_hook_type(void __user *arg)
 {
     struct ksu_hook_type_cmd cmd = { 0 };
 
-#ifdef CONFIG_KSU_SUSFS
-    const char *type = "Inline";
-#elif defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS)
+#if defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS)
     const char *type = "Tracepoint";
 #else
     const char *type = "Kprobes";
@@ -910,22 +908,6 @@ static int do_get_hook_type(void __user *arg)
         return -EFAULT;
     }
 
-    return 0;
-}
-
-static int do_get_susfs_version(void __user *arg)
-{
-    struct ksu_susfs_version_cmd cmd = { 0 };
-
-#ifdef CONFIG_KSU_SUSFS
-    strscpy(cmd.version, SUSFS_VERSION, sizeof(cmd.version));
-#else
-    strscpy(cmd.version, "Not supported", sizeof(cmd.version));
-#endif
-
-    if (copy_to_user(arg, &cmd, sizeof(cmd))) {
-        return -EFAULT;
-    }
     return 0;
 }
 
@@ -1117,12 +1099,6 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
         .cmd = KSU_IOCTL_HOOK_TYPE,
         .name = "HOOK_TYPE",
         .handler = do_get_hook_type,
-        .perm_check = manager_or_root
-    },
-    {
-        .cmd = KSU_IOCTL_SUSFS_VERSION,
-        .name = "SUSFS_VERSION",
-        .handler = do_get_susfs_version,
         .perm_check = manager_or_root
     },
     {
