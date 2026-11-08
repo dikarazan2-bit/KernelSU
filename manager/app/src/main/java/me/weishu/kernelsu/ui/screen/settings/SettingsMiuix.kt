@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -195,29 +194,6 @@ fun SettingPagerMiuix(
                                 title = profileTemplate,
                                 summary = stringResource(id = R.string.settings_profile_template_summary),
                                 onClick = actions.onOpenProfileTemplate
-                            )
-                        }
-                    }
-
-                    KsuIsValid {
-                        Card(
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .fillMaxWidth(),
-                        ) {
-                            val tuning = stringResource(id = R.string.settings_tuning)
-                            ArrowPreference(
-                                title = tuning,
-                                summary = stringResource(id = R.string.settings_tuning_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Thermostat,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = tuning,
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                onClick = actions.onOpenTuning
                             )
                         }
                     }
