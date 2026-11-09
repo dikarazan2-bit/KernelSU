@@ -107,7 +107,7 @@ fun ModuleRepoScreen(installedVm: ModuleViewModel) {
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> ModuleRepoScreenMiuix(state, actions)
-        UiMode.Material -> ModuleRepoScreenMaterial(state, actions)
+        UiMode.Material, UiMode.Minimal -> ModuleRepoScreenMaterial(state, actions)
     }
 }
 
@@ -166,7 +166,7 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg, installedVm: ModuleViewModel) 
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> ModuleRepoDetailScreenMiuix(state, actions)
-        UiMode.Material -> ModuleRepoDetailScreenMaterial(state, actions)
+        UiMode.Material, UiMode.Minimal -> ModuleRepoDetailScreenMaterial(state, actions)
     }
 }
 

@@ -8,6 +8,8 @@ interface SettingsRepository {
     var themeMode: Int
     var miuixMonet: Boolean
     var miuixPureBlack: Boolean
+    var minimalMonet: Boolean
+    var minimalWallpaper: String
     var keyColor: Int
     var colorStyle: String
     var colorSpec: String

@@ -32,7 +32,7 @@ fun MarkdownContent(
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
             when (uiMode) {
-                UiMode.Material -> LoadingIndicator()
+                UiMode.Material, UiMode.Minimal -> LoadingIndicator()
                 UiMode.Miuix -> InfiniteProgressIndicator()
             }
         }

@@ -136,7 +136,7 @@ fun BottomBar(
 ) {
     when (LocalUiMode.current) {
         UiMode.Miuix -> BottomBarMiuix(blurBackdrop, backdrop, navigationBadge, modifier)
-        UiMode.Material -> BottomBarMaterial(navigationBadge, modifier)
+        UiMode.Material, UiMode.Minimal -> BottomBarMaterial(navigationBadge, modifier)
     }
 }
 @Composable

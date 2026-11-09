@@ -79,6 +79,13 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var miuixPureBlack: Boolean
         get() = prefs.getBoolean("miuix_pure_black", false)
         set(value) = prefs.edit { putBoolean("miuix_pure_black", value) }
+    override var minimalMonet: Boolean
+        get() = prefs.getBoolean("minimal_monet", true)
+        set(value) = prefs.edit { putBoolean("minimal_monet", value) }
+
+    override var minimalWallpaper: String
+        get() = prefs.getString("minimal_wallpaper", "").orEmpty()
+        set(value) = prefs.edit { putString("minimal_wallpaper", value) }
 
     override var keyColor: Int
         get() = prefs.getInt("key_color", 0)

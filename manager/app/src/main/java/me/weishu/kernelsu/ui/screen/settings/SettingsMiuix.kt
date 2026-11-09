@@ -173,7 +173,15 @@ fun SettingPagerMiuix(
                             title = stringResource(id = R.string.settings_ui_mode),
                             summary = stringResource(id = R.string.settings_ui_mode_summary),
                             items = UiMode.entries.map { it.name },
-                            selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.DisplaySettings,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(id = R.string.settings_ui_mode),
+                                    tint = colorScheme.onBackground
+                                )
+                            },
+                            selectedIndex = UiMode.indexOfValue(uiState.uiMode),
                             onSelectedIndexChange = actions.onSetUiModeIndex
                         )
                         ArrowPreference(
