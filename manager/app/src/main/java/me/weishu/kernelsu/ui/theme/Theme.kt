@@ -86,6 +86,7 @@ data class AppSettings(
     val showSwitchIcon: Boolean = false,
     val scrollAnimation: Boolean = false,
     val modernBento: Boolean = false,
+    val minimalMonet: Boolean = true,
 )
 
 val PaletteStyle.supportsSpec2025: Boolean
@@ -143,8 +144,9 @@ object ThemeController {
         val classicUi = repo.classicUi
         val showSwitchIcon = repo.showSwitchIcon
         val scrollAnimation = repo.scrollAnimation
+        val minimalMonet = repo.minimalMonet
 
-        return AppSettings(colorMode, keyColor, paletteStyle, colorSpec, repo.miuixPureBlack, appIconMode, classicUi, showSwitchIcon, scrollAnimation, modernBento)
+        return AppSettings(colorMode, keyColor, paletteStyle, colorSpec, repo.miuixPureBlack, appIconMode, classicUi, showSwitchIcon, scrollAnimation, modernBento, minimalMonet)
     }
 }
 
