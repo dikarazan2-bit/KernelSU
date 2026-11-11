@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.constrainWidth
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -502,6 +505,24 @@ fun MainScreen(
             state = mainPagerState.pagerState,
             snapAnimationSpec = PagerNavigationSpringSpec,
         )
+        val useFadePager = !scrollAnimation && uiMode != UiMode.Miuix
+        val fadeAlpha = remember { Animatable(1f) }
+        LaunchedEffect(mainPagerState.selectedPage, useFadePager) {
+            if (!useFadePager) {
+                if (fadeAlpha.value != 1f) fadeAlpha.snapTo(1f)
+                return@LaunchedEffect
+            }
+            if (mainPagerState.pagerState.currentPage == mainPagerState.selectedPage) {
+                if (fadeAlpha.value != 1f) fadeAlpha.animateTo(1f, tween(durationMillis = 200))
+                return@LaunchedEffect
+            }
+            // Fade out, swap pages while nothing is visible (the pager composes the
+            // target page up front via beyondViewportPageCount), then fade back in.
+            fadeAlpha.animateTo(0f, tween(durationMillis = 140))
+            mainPagerState.pagerState.scrollToPage(mainPagerState.selectedPage)
+            withFrameNanos { }
+            fadeAlpha.animateTo(1f, tween(durationMillis = 200))
+        }
         val pagerContent = @Composable { bottomInnerPadding: Dp ->
 
             val mainModifier = Modifier
@@ -545,7 +566,7 @@ fun MainScreen(
                             )
                         }
                     }
-                } else {
+                } else if (uiMode == UiMode.Miuix) {
                     AnimatedContent(
                         modifier = mainModifier,
                         targetState = mainPagerState.selectedPage,
@@ -555,6 +576,22 @@ fun MainScreen(
                         label = "MainScreenTransition"
                     ) { page ->
                         MainPage(page, navController, bottomInnerPadding, moduleViewModel, isCurrentPage = page == mainPagerState.selectedPage)
+                    }
+                } else {
+                    HorizontalPager(
+                        modifier = mainModifier.graphicsLayer { alpha = fadeAlpha.value },
+                        state = mainPagerState.pagerState,
+                        beyondViewportPageCount = if (contentReady) 3 else 0,
+                        overscrollEffect = null,
+                        userScrollEnabled = false,
+                    ) { page ->
+                        MainPage(
+                            page = page,
+                            navigator = navController,
+                            bottomInnerPadding = bottomInnerPadding,
+                            isCurrentPage = page == settledPage,
+                            contentReady = contentReady
+                        )
                     }
                 }
             }
