@@ -244,7 +244,7 @@ fun ColorPaletteScreenMiuix(
                 item(key = "interface") {
                     ThemeSettingsGroup(R.string.settings_theme_group_interface) {
                         val iconModes = listOf(
-                            stringResource(R.string.app_name_midorisu),
+                            stringResource(R.string.app_name_noroi),
                             stringResource(R.string.app_name_kowsu),
                             stringResource(R.string.app_name_official),
                         )
@@ -253,10 +253,10 @@ fun ColorPaletteScreenMiuix(
                             items = iconModes,
                             startAction = {
                                 val iconRes = when (uiState.appIconMode) {
-                                    0 -> R.drawable.ic_launcher_midorisu
+                                    0 -> R.drawable.ic_launcher_noroi
                                     1 -> R.drawable.ic_launcher_kowsu
                                     2 -> R.drawable.ic_launcher_monochrome
-                                    else -> R.drawable.ic_launcher_midorisu
+                                    else -> R.drawable.ic_launcher_noroi
                                 }
                                 Icon(
                                     painter = painterResource(iconRes),
