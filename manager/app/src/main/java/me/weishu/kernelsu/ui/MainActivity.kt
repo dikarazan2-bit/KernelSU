@@ -374,7 +374,8 @@ open class MainActivity : ComponentActivity() {
                 }
                     when (uiMode) {
                         UiMode.Material, UiMode.Minimal -> androidx.compose.material3.Scaffold(
-                            containerColor = if (uiMode == UiMode.Minimal) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                            containerColor = if (uiMode == UiMode.Minimal) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = if (uiMode == UiMode.Minimal) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface,
                         ) {
                             IntentDispatcher(intentChannel = intentChannel)
                             navDisplay()
@@ -629,7 +630,8 @@ fun MainScreen(
 
             when (uiMode) {
                 UiMode.Material, UiMode.Minimal -> androidx.compose.material3.Scaffold(
-                    containerColor = if (uiMode == UiMode.Minimal) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = if (uiMode == UiMode.Minimal) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = if (uiMode == UiMode.Minimal) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface,
                 ) {
                     Row {
                         if (materialRailState != null) {
@@ -670,7 +672,8 @@ fun MainScreen(
             when (uiMode) {
                 UiMode.Material, UiMode.Minimal -> androidx.compose.material3.Scaffold(
                     bottomBar = bottomBar,
-                    containerColor = if (uiMode == UiMode.Minimal) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = if (uiMode == UiMode.Minimal) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                    contentColor = if (uiMode == UiMode.Minimal) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface,
                 ) { innerPadding ->
                     pagerContent(innerPadding.calculateBottomPadding())
                 }

@@ -22,6 +22,7 @@ data class ColorPaletteScreenActions(
     val onSetMiuixPureBlack: (Boolean) -> Unit,
     val onSetMinimalMonet: (Boolean) -> Unit,
     val onSetMinimalWallpaper: (String) -> Unit,
+    val onSetMinimalCardOpacity: (Float) -> Unit,
     val onSetShowGpuVersion: (Boolean) -> Unit,
     val onSetKeyColor: (Int) -> Unit,
     val onSetColorMode: (ColorMode) -> Unit,
