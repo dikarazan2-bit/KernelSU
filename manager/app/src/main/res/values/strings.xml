@@ -956,4 +956,18 @@
     <string name="wakelocks_unit_hours">%1$d h</string>
     <string name="wakelocks_unit_minutes">%1$d m</string>
     <string name="wakelocks_unit_seconds">%1$d s</string>
+
+    <!-- PerfTop monitor -->
+    <string name="perftop_title">PerfTop</string>
+    <string name="perftop_entry_summary">Live process CPU and memory usage</string>
+    <string name="perftop_processes_title">Processes</string>
+    <string name="perftop_summary">Sampled with top every 3 seconds while this tab is open</string>
+    <string name="perftop_reading">Sampling processes…</string>
+    <string name="perftop_unavailable">Unable to read the process list on this device.</string>
+    <string name="perftop_empty">No processes were returned.</string>
+    <string name="perftop_column_cpu">CPU</string>
+    <string name="perftop_column_ram">RAM</string>
+    <string name="perftop_column_pid">PID</string>
+    <string name="perftop_column_name">NAME</string>
+    <string name="perftop_refresh">Refresh</string>
 </resources>
