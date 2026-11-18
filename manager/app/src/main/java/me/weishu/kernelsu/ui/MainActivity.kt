@@ -103,6 +103,7 @@ import me.weishu.kernelsu.ui.screen.home.HomePager
 import me.weishu.kernelsu.ui.screen.install.InstallScreen
 import me.weishu.kernelsu.ui.screen.memorymonitor.MemoryMonitorScreen
 import me.weishu.kernelsu.ui.screen.battery.BatteryScreen
+import me.weishu.kernelsu.ui.screen.battery.BatteryMonitorStatsScreen
 import me.weishu.kernelsu.ui.screen.display.ColorCalibrationScreen
 import me.weishu.kernelsu.ui.screen.games.MiniGamesScreen
 import me.weishu.kernelsu.ui.screen.thermal.ThermalMonitorScreen
@@ -316,6 +317,7 @@ open class MainActivity : ComponentActivity() {
                             entry<Route.Dmesg>(swipeDismiss = swipeDismiss) { MinimalPage(isMinimal) { DmesgScreen() } }
                             entry<Route.MemoryMonitor>(swipeDismiss = swipeDismiss) { MinimalPage(isMinimal) { MemoryMonitorScreen() } }
                             entry<Route.Battery>(swipeDismiss = swipeDismiss) { MinimalPage(isMinimal) { BatteryScreen() } }
+                            entry<Route.BatteryMonitorStats>(swipeDismiss = swipeDismiss) { MinimalPage(isMinimal) { BatteryMonitorStatsScreen() } }
                             entry<Route.ThermalMonitor>(swipeDismiss = swipeDismiss) { MinimalPage(isMinimal) { ThermalMonitorScreen() } }
                             entry<Route.MiniGames>(swipeDismiss = swipeDismiss) { MinimalPage(isMinimal) { MiniGamesScreen() } }
                             entry<Route.KernelModule>(swipeDismiss = swipeDismiss) { MinimalPage(isMinimal) { KernelModuleScreen() } }
