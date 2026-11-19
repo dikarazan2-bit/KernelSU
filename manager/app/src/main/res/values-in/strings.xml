@@ -958,7 +958,7 @@ Apakah Anda ingin memulihkan profil ini?</string>
     <string name="perftop_title">PerfTop</string>
     <string name="perftop_entry_summary">Penggunaan CPU dan memori proses secara langsung</string>
     <string name="perftop_processes_title">Proses</string>
-    <string name="perftop_summary">Disampel dengan top tiap 3 detik selama tab ini terbuka</string>
+    <string name="perftop_summary">Disampel dari procfs tiap 3 detik selama tab ini terbuka</string>
     <string name="perftop_reading">Mengambil sampel proses…</string>
     <string name="perftop_unavailable">Tidak dapat membaca daftar proses di perangkat ini.</string>
     <string name="perftop_empty">Tidak ada proses yang dikembalikan.</string>
