@@ -463,8 +463,7 @@ class HomeViewModel(
                     val nativeDriver = Natives.getDriverName()
                     when {
                         nativeDriver.isNotEmpty() -> nativeDriver
-                        lkmMode == true && (lkmVariant == "xxKSU" || Natives.lkmVariant == "xxKSU") -> "backslashxx"
-                        lkmMode == true && isLkmBundled -> "KOWX712"
+                        lkmMode == true && Natives.isLkmBundled -> "KOWX712"
                         else -> ""
                     }
                 } else "",
