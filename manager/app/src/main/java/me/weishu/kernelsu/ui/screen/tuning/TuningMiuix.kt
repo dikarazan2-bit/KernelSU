@@ -245,8 +245,8 @@ fun TuningScreenMiuix(
                             val tenths = (state.chargeCurrent / 100_000L).toInt()
                             val currentLabel = "${tenths / 10}.${tenths % 10} A"
                             SwitchPreference(
-                                title = "Charge Current Control",
-                                summary = "Current: $currentLabel",
+                                title = stringResource(R.string.tuning_charge_current_title),
+                                summary = stringResource(R.string.tuning_thermal_current, currentLabel),
                                 startAction = {
                                     Icon(
                                         Icons.Rounded.Bolt,
@@ -410,7 +410,7 @@ fun TuningScreenMiuix(
                                 if (state.memory.mglruSupported) {
                                     SwitchPreference(
                                         title = "MGLRU",
-                                        summary = "Current: ${state.memory.mglruRaw}",
+                                        summary = stringResource(R.string.tuning_thermal_current, state.memory.mglruRaw),
                                         checked = state.memory.mglruEnabled,
                                         onCheckedChange = actions.onSetMglru,
                                     )
@@ -485,7 +485,7 @@ fun TuningScreenMiuix(
 
                             OverlayDropdownPreference(
                                 title = "Size",
-                                summary = if (currentGb == 0L) "Current: Auto" else "Current: ${currentGb} GB",
+                                summary = if (currentGb == 0L) stringResource(R.string.tuning_current_auto) else stringResource(R.string.tuning_thermal_current, "${currentGb} GB"),
                                 items = labels,
                                 startAction = {
                                     Icon(
@@ -506,7 +506,7 @@ fun TuningScreenMiuix(
                             val algos = state.zram.compAvailable
                             OverlayDropdownPreference(
                                 title = "Compression Algorithm",
-                                summary = "Current: ${state.zram.compCurrent.ifEmpty { "—" }}",
+                                summary = stringResource(R.string.tuning_thermal_current, state.zram.compCurrent.ifEmpty { "—" }),
                                 items = algos,
                                 startAction = {
                                     Icon(
@@ -686,7 +686,7 @@ fun TuningScreenMiuix(
                         ) {
                             OverlayDropdownPreference(
                                 title = "TCP Cong. Alg.",
-                                summary = "Current: ${state.network.tcpCurrent}",
+                                summary = stringResource(R.string.tuning_thermal_current, state.network.tcpCurrent),
                                 items = state.network.tcpAvailable,
                                 startAction = {
                                     Icon(
@@ -706,7 +706,7 @@ fun TuningScreenMiuix(
                             val qdiscs = listOf("fq_codel", "cake")
                             OverlayDropdownPreference(
                                 title = "Queueing Discipline",
-                                summary = "Current: ${state.network.qdiscCurrent}",
+                                summary = stringResource(R.string.tuning_thermal_current, state.network.qdiscCurrent),
                                 items = qdiscs,
                                 startAction = {
                                     Icon(
@@ -975,7 +975,7 @@ private fun IntInputMiuix(
                 color = if (enabled) colorScheme.onBackground else colorScheme.onBackground.copy(alpha = 0.5f)
             )
             Text(
-                "Current: $value  |  Range: ${range.first}–${range.last}",
+                stringResource(R.string.tuning_current_range, value, range.first, range.last),
                 fontSize = 12.sp,
                 color = colorScheme.onSurfaceVariantSummary,
             )

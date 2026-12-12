@@ -227,8 +227,8 @@ fun TuningScreenMaterial(
                             val currentLabel = "${tenths / 10}.${tenths % 10} A"
                             SegmentedSwitchItem(
                                 icon = Icons.Filled.Bolt,
-                                title = "Charge Current Control",
-                                summary = "Current: $currentLabel",
+                                title = stringResource(R.string.tuning_charge_current_title),
+                                summary = stringResource(R.string.tuning_thermal_current, currentLabel),
                                 checked = state.chargeWritable,
                                 enabled = true,
                                 onCheckedChange = actions.onSetChargeWritable,
@@ -401,7 +401,7 @@ fun TuningScreenMaterial(
                                 SegmentedSwitchItem(
                                     icon = Icons.Filled.Memory,
                                     title = "MGLRU",
-                                    summary = "Current: ${state.memory.mglruRaw}",
+                                    summary = stringResource(R.string.tuning_thermal_current, state.memory.mglruRaw),
                                     checked = state.memory.mglruEnabled,
                                     onCheckedChange = actions.onSetMglru,
                                 )
@@ -468,7 +468,7 @@ fun TuningScreenMaterial(
                             SegmentedDropdownItem(
                                 icon = Icons.Filled.Memory,
                                 title = "Size",
-                                summary = if (currentGb == 0L) "Current: Auto" else "Current: ${currentGb} GB",
+                                summary = if (currentGb == 0L) stringResource(R.string.tuning_current_auto) else stringResource(R.string.tuning_thermal_current, "${currentGb} GB"),
                                 items = labels,
                                 enabled = true,
                                 selectedIndex = selectedIdx,
@@ -484,7 +484,7 @@ fun TuningScreenMaterial(
                             SegmentedDropdownItem(
                                 icon = Icons.Filled.Compress,
                                 title = "Compression Algorithm",
-                                summary = "Current: ${state.zram.compCurrent.ifEmpty { "—" }}",
+                                summary = stringResource(R.string.tuning_thermal_current, state.zram.compCurrent.ifEmpty { "—" }),
                                 items = algos,
                                 enabled = algos.isNotEmpty(),
                                 selectedIndex = algos.indexOf(state.zram.compCurrent).coerceAtLeast(0),
@@ -683,7 +683,7 @@ fun TuningScreenMaterial(
                             SegmentedDropdownItem(
                                 icon = Icons.Filled.NetworkCheck,
                                 title = "TCP Cong. Alg.",
-                                summary = "Current: ${state.network.tcpCurrent}",
+                                summary = stringResource(R.string.tuning_thermal_current, state.network.tcpCurrent),
                                 items = state.network.tcpAvailable,
                                 enabled = state.network.tcpAvailable.isNotEmpty(),
                                 selectedIndex = state.network.tcpAvailable.indexOf(state.network.tcpCurrent).coerceAtLeast(0),
@@ -697,7 +697,7 @@ fun TuningScreenMaterial(
                             SegmentedDropdownItem(
                                 icon = Icons.Filled.Router,
                                 title = "Queueing Discipline",
-                                summary = "Current: ${state.network.qdiscCurrent}",
+                                summary = stringResource(R.string.tuning_thermal_current, state.network.qdiscCurrent),
                                 items = qdiscs,
                                 enabled = true,
                                 selectedIndex = qdiscs.indexOf(state.network.qdiscCurrent).coerceAtLeast(0),
@@ -985,7 +985,7 @@ private fun IntInputItem(
                 color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
             )
             Text(
-                "Current: $value  |  Range: ${range.first}–${range.last}",
+                stringResource(R.string.tuning_current_range, value, range.first, range.last),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

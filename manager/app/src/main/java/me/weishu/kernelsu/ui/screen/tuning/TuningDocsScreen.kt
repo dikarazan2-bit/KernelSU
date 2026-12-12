@@ -81,189 +81,191 @@ private data class DocSection(
     val items: List<DocItem>,
 )
 
-private val tuningIntro = listOf(
-    "Changes apply immediately. If you want them to survive a reboot, turn on \"Persist on boot\" first.",
-    "Change one thing at a time and use the device normally for a while before changing more.",
-    "If anything feels worse, set it back to the recommended value listed below. Nothing here can permanently damage the device.",
+@Composable
+private fun tuningIntro() = listOf(
+    stringResource(R.string.tuning_guide_intro_1),
+    stringResource(R.string.tuning_guide_intro_2),
+    stringResource(R.string.tuning_guide_intro_3),
 )
 
-private val tuningSections = listOf(
+@Composable
+private fun tuningSections() = listOf(
     DocSection(
-        title = "Thermals and Battery",
+        title = stringResource(R.string.tuning_guide_section_1),
         items = listOf(
             DocItem(
-                name = "Thermal profile",
-                what = "Picks the temperature limit table the kernel uses to throttle the CPU and GPU.",
-                values = "The profiles shown come from your kernel (for example default, performance or battery).",
-                recommended = "Keep the default profile. Choose a cooler profile if the phone gets too hot; expect lower performance.",
+                name = stringResource(R.string.tuning_guide_item_01_name),
+                what = stringResource(R.string.tuning_guide_item_01_what),
+                values = stringResource(R.string.tuning_guide_item_01_values),
+                recommended = stringResource(R.string.tuning_guide_item_01_recommended),
             ),
             DocItem(
-                name = "Per-app thermal",
-                what = "Assigns a different thermal profile to specific apps. The profile is applied while that app is in the foreground, then the global profile is restored.",
-                values = "Any installed app and any supported thermal profile, or the global default.",
-                recommended = "Use a cooler profile for games that heat the phone, and leave other apps on the global profile.",
+                name = stringResource(R.string.tuning_guide_item_02_name),
+                what = stringResource(R.string.tuning_guide_item_02_what),
+                values = stringResource(R.string.tuning_guide_item_02_values),
+                recommended = stringResource(R.string.tuning_guide_item_02_recommended),
             ),
             DocItem(
-                name = "Bypass charging",
-                what = "Runs the phone from the charger and stops charging the battery. Less charging means less heat while gaming.",
-                values = "On or off.",
-                recommended = "On while gaming or using heavy apps for a long time. Off for normal use so the battery still charges.",
+                name = stringResource(R.string.tuning_guide_item_03_name),
+                what = stringResource(R.string.tuning_guide_item_03_what),
+                values = stringResource(R.string.tuning_guide_item_03_values),
+                recommended = stringResource(R.string.tuning_guide_item_03_recommended),
             ),
             DocItem(
-                name = "Max charging current",
-                what = "Sets the highest current the charger is allowed to use. The phone can still charge slower on its own.",
-                values = "1.0 A to 10.0 A in 0.5 A steps.",
-                recommended = "Leave it at the default. Lower it to about 2.0-3.0 A for cooler overnight charging. Higher is not always faster.",
+                name = stringResource(R.string.tuning_guide_item_04_name),
+                what = stringResource(R.string.tuning_guide_item_04_what),
+                values = stringResource(R.string.tuning_guide_item_04_values),
+                recommended = stringResource(R.string.tuning_guide_item_04_recommended),
             ),
             DocItem(
-                name = "Charge limit",
-                what = "Stops charging once the battery reaches the chosen percentage, and lets it charge again after it drops a few points. A small background helper watches the battery level for this.",
-                values = "Off, or 70% to 100% in 5% steps.",
-                recommended = "Off if you need a full battery. Around 80% is a good balance for battery longevity.",
+                name = stringResource(R.string.tuning_guide_item_05_name),
+                what = stringResource(R.string.tuning_guide_item_05_what),
+                values = stringResource(R.string.tuning_guide_item_05_values),
+                recommended = stringResource(R.string.tuning_guide_item_05_recommended),
             ),
         ),
     ),
     DocSection(
-        title = "Memory Management",
+        title = stringResource(R.string.tuning_guide_section_2),
         items = listOf(
             DocItem(
-                name = "Swappiness",
-                what = "How eagerly the kernel moves app memory into zRAM/swap to free physical RAM.",
-                values = "0 (almost never swap) to 100 (swap very eagerly). Default is 60.",
-                recommended = "60. On 8 GB or more you can try 40-60. Do not set 0, because low-memory apps may be killed.",
+                name = stringResource(R.string.tuning_guide_item_06_name),
+                what = stringResource(R.string.tuning_guide_item_06_what),
+                values = stringResource(R.string.tuning_guide_item_06_values),
+                recommended = stringResource(R.string.tuning_guide_item_06_recommended),
             ),
             DocItem(
-                name = "VFS cache pressure",
-                what = "How quickly the kernel throws away cached file data when it needs RAM.",
-                values = "0 (keep cache as long as possible) to 1000 (drop cache very quickly). Default is 100.",
-                recommended = "100. Try 50 for more file caching, or 200 only if you are often low on RAM.",
+                name = stringResource(R.string.tuning_guide_item_07_name),
+                what = stringResource(R.string.tuning_guide_item_07_what),
+                values = stringResource(R.string.tuning_guide_item_07_values),
+                recommended = stringResource(R.string.tuning_guide_item_07_recommended),
             ),
             DocItem(
-                name = "kcompressd",
-                what = "A kernel helper that compresses memory in the background, so the main reclaim thread (kswapd) is not overloaded. This is a custom kernel feature.",
-                values = "0 turns the helper off. 1-256 is the queue length before kswapd compresses a page itself. Default is 24.",
-                recommended = "24 (default). 16-32 is a safe range. Higher values batch more work asynchronously (less CPU overhead, slightly delayed compression); lower values compress sooner but keep kswapd busier.",
+                name = stringResource(R.string.tuning_guide_item_08_name),
+                what = stringResource(R.string.tuning_guide_item_08_what),
+                values = stringResource(R.string.tuning_guide_item_08_values),
+                recommended = stringResource(R.string.tuning_guide_item_08_recommended),
             ),
             DocItem(
-                name = "MGLRU",
-                what = "A newer memory reclaim method (multi-generational LRU) that usually keeps the system smoother when RAM is full.",
-                values = "On or off.",
-                recommended = "On if your kernel supports it. Turn it off only if you notice worse battery life.",
+                name = stringResource(R.string.tuning_guide_item_09_name),
+                what = stringResource(R.string.tuning_guide_item_09_what),
+                values = stringResource(R.string.tuning_guide_item_09_values),
+                recommended = stringResource(R.string.tuning_guide_item_09_recommended),
             ),
             DocItem(
-                name = "MGLRU min_ttl_ms",
-                what = "How long a page must stay unused before MGLRU is allowed to reclaim it.",
-                values = "0 to 10000 milliseconds. Default is 1000 (1 second).",
-                recommended = "1000. 500-2000 is safe. Higher keeps apps cached longer but uses more RAM.",
+                name = stringResource(R.string.tuning_guide_item_10_name),
+                what = stringResource(R.string.tuning_guide_item_10_what),
+                values = stringResource(R.string.tuning_guide_item_10_values),
+                recommended = stringResource(R.string.tuning_guide_item_10_recommended),
             ),
         ),
     ),
     DocSection(
-        title = "zRAM",
+        title = stringResource(R.string.tuning_guide_section_3),
         items = listOf(
             DocItem(
-                name = "Size",
-                what = "How much compressed RAM is reserved for zRAM, which acts as swap. Bigger zRAM keeps more apps alive in the background.",
-                values = "Auto (kernel/init default), 2, 3, 4, 6 or 8 GB.",
-                recommended = "Auto. On a 6-8 GB phone, 4 GB is a good manual choice. Use 6 GB only if you multitask heavily; too much wastes RAM.",
+                name = stringResource(R.string.tuning_guide_item_11_name),
+                what = stringResource(R.string.tuning_guide_item_11_what),
+                values = stringResource(R.string.tuning_guide_item_11_values),
+                recommended = stringResource(R.string.tuning_guide_item_11_recommended),
             ),
             DocItem(
-                name = "Compression algorithm",
-                what = "The method used to squeeze data before it goes into zRAM. Faster algorithms use less CPU, stronger ones save more RAM.",
-                values = "The algorithms your kernel offers, such as lz4, lzo-rle or zstd.",
-                recommended = "Keep the default. lz4 is the smoothest and uses the least power; zstd saves the most RAM but costs more CPU.",
+                name = stringResource(R.string.tuning_guide_item_12_name),
+                what = stringResource(R.string.tuning_guide_item_12_what),
+                values = stringResource(R.string.tuning_guide_item_12_values),
+                recommended = stringResource(R.string.tuning_guide_item_12_recommended),
             ),
         ),
     ),
     DocSection(
-        title = "Schedulers - FakeDreamers",
+        title = stringResource(R.string.tuning_guide_section_4),
         items = listOf(
             DocItem(
-                name = "Pelt multiplier tweak",
-                what = "Makes the CPU scheduler notice load faster, so it raises frequency sooner. It is a custom kernel feature.",
-                values = "On or off. Off is the kernel default.",
-                recommended = "Off for daily use. Turn it on only while gaming; it can cause severe overheating and battery drain on some devices.",
+                name = stringResource(R.string.tuning_guide_item_13_name),
+                what = stringResource(R.string.tuning_guide_item_13_what),
+                values = stringResource(R.string.tuning_guide_item_13_values),
+                recommended = stringResource(R.string.tuning_guide_item_13_recommended),
             ),
             DocItem(
-                name = "DVFS headroom",
-                what = "Adds a small frequency safety margin ahead of rising load, so the CPU does not lag behind a sudden burst of work. Custom kernel feature.",
-                values = "Enabled (default) or disabled. Disabled removes the extra margin.",
-                recommended = "Enabled. Disable it only if you want the last bit of battery savings and accept possible stutter.",
+                name = stringResource(R.string.tuning_guide_item_14_name),
+                what = stringResource(R.string.tuning_guide_item_14_what),
+                values = stringResource(R.string.tuning_guide_item_14_values),
+                recommended = stringResource(R.string.tuning_guide_item_14_recommended),
             ),
             DocItem(
-                name = "DVFS headroom scaling",
-                what = "Turns on your own percentage adjustments for the headroom of each core group. When off, the kernel uses its normal headroom.",
-                values = "On or off. Off by default.",
-                recommended = "Off. Turn it on only if you want to fine-tune with the three sliders below.",
+                name = stringResource(R.string.tuning_guide_item_15_name),
+                what = stringResource(R.string.tuning_guide_item_15_what),
+                values = stringResource(R.string.tuning_guide_item_15_values),
+                recommended = stringResource(R.string.tuning_guide_item_15_recommended),
             ),
             DocItem(
-                name = "Little / Perf / Prime core scaling",
-                what = "Extra headroom percentage for each core group. Positive values add more frequency margin (snappier, hotter); negative values remove margin (cooler, may stutter).",
-                values = "Little and Perf: -50 to 100. Prime: -50 to 30. Defaults are 20 (Little), 10 (Perf) and 2 (Prime).",
-                recommended = "Keep the defaults 20 / 10 / 2. Raise Little slightly for smoother scrolling. Keep Prime low because it is the hottest core.",
+                name = stringResource(R.string.tuning_guide_item_16_name),
+                what = stringResource(R.string.tuning_guide_item_16_what),
+                values = stringResource(R.string.tuning_guide_item_16_values),
+                recommended = stringResource(R.string.tuning_guide_item_16_recommended),
             ),
         ),
     ),
     DocSection(
-        title = "Schedulers - CGroup",
+        title = stringResource(R.string.tuning_guide_section_5),
         items = listOf(
             DocItem(
-                name = "The three groups",
-                what = "Background: apps you are not using or cannot see; it gets the least CPU. Foreground: apps that are visible but not focused, such as split-screen or an app behind a dialog. Top App: the app currently on screen and receiving your touches; it should get the most CPU.",
-                values = "Background, Foreground and Top App are the task groups this kernel exposes.",
-                recommended = "No setup needed. Read this first, then tune each group with the three settings below.",
+                name = stringResource(R.string.tuning_guide_item_17_name),
+                what = stringResource(R.string.tuning_guide_item_17_what),
+                values = stringResource(R.string.tuning_guide_item_17_values),
+                recommended = stringResource(R.string.tuning_guide_item_17_recommended),
             ),
             DocItem(
-                name = "UClamp min",
-                what = "The lowest performance level (0-100% of a core's capacity) a task group is guaranteed. It sets a frequency floor.",
-                values = "0 to 100. 0 means no minimum.",
-                recommended = "0 for Background. Leave Top App and Foreground at their defaults; raising everything makes the phone hot.",
+                name = stringResource(R.string.tuning_guide_item_18_name),
+                what = stringResource(R.string.tuning_guide_item_18_what),
+                values = stringResource(R.string.tuning_guide_item_18_values),
+                recommended = stringResource(R.string.tuning_guide_item_18_recommended),
             ),
             DocItem(
-                name = "UClamp max",
-                what = "The highest performance level a task group may use. Lowering it leaves more CPU headroom for other groups.",
-                values = "0 to 100. 100 means no cap.",
-                recommended = "100 for Top App and Foreground. 40-60 for Background if you want foreground apps to stay smooth.",
+                name = stringResource(R.string.tuning_guide_item_19_name),
+                what = stringResource(R.string.tuning_guide_item_19_what),
+                values = stringResource(R.string.tuning_guide_item_19_values),
+                recommended = stringResource(R.string.tuning_guide_item_19_recommended),
             ),
             DocItem(
-                name = "CPU shares",
-                what = "The relative amount of CPU time a group gets when the CPU is busy.",
-                values = "5% to 100%. Higher means more CPU time for that group.",
-                recommended = "Leave the default. Raise Top App if your foreground app stutters, or lower Background to favour it.",
+                name = stringResource(R.string.tuning_guide_item_20_name),
+                what = stringResource(R.string.tuning_guide_item_20_what),
+                values = stringResource(R.string.tuning_guide_item_20_values),
+                recommended = stringResource(R.string.tuning_guide_item_20_recommended),
             ),
         ),
     ),
     DocSection(
-        title = "Networking",
+        title = stringResource(R.string.tuning_guide_section_6),
         items = listOf(
             DocItem(
-                name = "TCP congestion algorithm",
-                what = "How the kernel reacts when the network is congested. Different algorithms trade speed against fairness.",
-                values = "The algorithms your kernel offers, such as westwood, cubic or bbr.",
-                recommended = "westwood (default) is tuned for mobile networks and is the safest choice. bbr can improve speed and latency on some networks; switch back if downloads behave oddly.",
+                name = stringResource(R.string.tuning_guide_item_21_name),
+                what = stringResource(R.string.tuning_guide_item_21_what),
+                values = stringResource(R.string.tuning_guide_item_21_values),
+                recommended = stringResource(R.string.tuning_guide_item_21_recommended),
             ),
             DocItem(
-                name = "Queueing discipline",
-                what = "How outgoing packets are queued before they are sent. It affects latency when you upload or download.",
-                values = "fq_codel (balanced default) or cake (better fairness and bufferbloat control, slightly more CPU).",
-                recommended = "fq_codel. Try cake if calls or games lag while the network is busy.",
+                name = stringResource(R.string.tuning_guide_item_22_name),
+                what = stringResource(R.string.tuning_guide_item_22_what),
+                values = stringResource(R.string.tuning_guide_item_22_values),
+                recommended = stringResource(R.string.tuning_guide_item_22_recommended),
             ),
         ),
     ),
     DocSection(
-        title = "Display and Extras",
+        title = stringResource(R.string.tuning_guide_section_7),
         items = listOf(
             DocItem(
-                name = "Color calibration",
-                what = "Adjusts the screen's colour output through KCAL: red, green and blue levels, saturation, value, contrast and hue.",
-                values = "RGB 0-256. Saturation, value and contrast 128-383. Hue 0-1536. Defaults: RGB 256, saturation/value/contrast 255, hue 0.",
-                recommended = "Keep the defaults unless the screen looks too warm, too cool or washed out. Make small changes and compare with a white background.",
+                name = stringResource(R.string.tuning_guide_item_23_name),
+                what = stringResource(R.string.tuning_guide_item_23_what),
+                values = stringResource(R.string.tuning_guide_item_23_values),
+                recommended = stringResource(R.string.tuning_guide_item_23_recommended),
             ),
             DocItem(
-                name = "Pixel density",
-                what = "Changes the UI scale by overriding the screen density (dots per inch). Higher values fit more on screen with smaller elements.",
-                values = "240 to 1200 DPI. The physical value shown is your screen's real density.",
-                recommended = "Use the physical/default value. 400-480 is common on this class of phone. Very high values can break layouts; press Reset if that happens.",
+                name = stringResource(R.string.tuning_guide_item_24_name),
+                what = stringResource(R.string.tuning_guide_item_24_what),
+                values = stringResource(R.string.tuning_guide_item_24_values),
+                recommended = stringResource(R.string.tuning_guide_item_24_recommended),
             ),
         ),
     ),
@@ -291,13 +293,13 @@ private fun DocItemContent(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Values: ${item.values}",
+            text = stringResource(R.string.tuning_guide_values, item.values),
             color = bodyColor,
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            text = "Recommended: ${item.recommended}",
+            text = stringResource(R.string.tuning_guide_recommended, item.recommended),
             color = accentColor,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
@@ -334,6 +336,7 @@ private fun TuningDocsScreenMaterial() {
         },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { innerPadding ->
+        val sections = tuningSections()
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
@@ -352,13 +355,13 @@ private fun TuningDocsScreenMaterial() {
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "How to use this guide",
+                            text = stringResource(R.string.tuning_guide_howto),
                             color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(6.dp))
-                        tuningIntro.forEach { line ->
+                        tuningIntro().forEach { line ->
                             Text(
                                 text = "- $line",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -370,7 +373,7 @@ private fun TuningDocsScreenMaterial() {
                 }
             }
 
-            tuningSections.forEach { section ->
+            sections.forEach { section ->
                 item { DocsSectionHeaderMaterial(section.title) }
                 item {
                     TonalCard(
@@ -457,6 +460,7 @@ private fun TuningDocsScreenMiuix() {
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
+        val sections = tuningSections()
         androidx.compose.foundation.layout.Box(
             modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier,
         ) {
@@ -480,13 +484,13 @@ private fun TuningDocsScreenMiuix() {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "How to use this guide",
+                                text = stringResource(R.string.tuning_guide_howto),
                                 color = colorScheme.onBackground,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(6.dp))
-                            tuningIntro.forEach { line ->
+                            tuningIntro().forEach { line ->
                                 Text(
                                     text = "- $line",
                                     color = colorScheme.onSurfaceVariantSummary,
@@ -498,7 +502,7 @@ private fun TuningDocsScreenMiuix() {
                     }
                 }
 
-                tuningSections.forEach { section ->
+                sections.forEach { section ->
                     item {
                         Text(
                             text = section.title,
