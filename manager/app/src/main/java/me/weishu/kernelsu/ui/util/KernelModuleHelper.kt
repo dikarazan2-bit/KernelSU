@@ -1,6 +1,5 @@
 package me.weishu.kernelsu.ui.util
 
-import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ShellUtils
 import com.topjohnwu.superuser.io.SuFile
 import com.topjohnwu.superuser.io.SuFileInputStream

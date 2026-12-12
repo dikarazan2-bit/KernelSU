@@ -61,7 +61,6 @@ import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.ThermalGroup
 import me.weishu.kernelsu.ui.viewmodel.ThermalUiState
@@ -200,7 +199,6 @@ private fun ThermalMonitorMiuix(state: ThermalUiState) {
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 MiuixTopAppBar(
                     color = barColor,
                     title = stringResource(R.string.thermal_monitor_title),
@@ -215,7 +213,6 @@ private fun ThermalMonitorMiuix(state: ThermalUiState) {
                         }
                     },
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars

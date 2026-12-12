@@ -658,11 +658,12 @@ fn zip_top_level_entries(zip: &Path) -> Result<HashSet<String>> {
     let archive = zip::ZipArchive::new(File::open(zip)?)?;
     Ok(archive
         .file_names()
+        .filter_map(Result::ok)
         .filter_map(|name| {
             name.split(['/', '\\'])
                 .find(|part| !part.is_empty() && *part != "." && *part != "..")
+                .map(str::to_owned)
         })
-        .map(str::to_owned)
         .collect())
 }
 

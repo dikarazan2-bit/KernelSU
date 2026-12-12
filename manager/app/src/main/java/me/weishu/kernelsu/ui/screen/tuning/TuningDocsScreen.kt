@@ -45,7 +45,6 @@ import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
@@ -438,7 +437,6 @@ private fun TuningDocsScreenMiuix() {
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 MiuixTopAppBar(
                     color = barColor,
                     title = stringResource(R.string.tuning_docs_title),
@@ -453,7 +451,6 @@ private fun TuningDocsScreenMiuix() {
                         }
                     },
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars

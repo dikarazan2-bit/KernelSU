@@ -1,6 +1,7 @@
 package me.weishu.kernelsu.ui.component.bottombar
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -53,6 +54,7 @@ import top.yukonga.miuix.kmp.icon.symbol.AppSettings
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.OuterScreenApps
 import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
+import top.yukonga.miuix.kmp.icon.symbol.RepairMode
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector

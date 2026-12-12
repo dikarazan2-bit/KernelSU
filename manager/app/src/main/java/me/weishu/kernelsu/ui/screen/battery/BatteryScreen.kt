@@ -76,7 +76,6 @@ import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.screen.tuning.BatteryInfoRows
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.BatteryUiState
 import me.weishu.kernelsu.ui.viewmodel.BatteryViewModel
@@ -280,7 +279,6 @@ private fun BatteryScreenMiuix(
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 MiuixTopAppBar(
                     color = barColor,
                     title = stringResource(R.string.battery_title),
@@ -295,7 +293,6 @@ private fun BatteryScreenMiuix(
                         }
                     },
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars

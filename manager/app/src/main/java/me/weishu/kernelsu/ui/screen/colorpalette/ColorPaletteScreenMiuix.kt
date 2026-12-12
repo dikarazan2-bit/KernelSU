@@ -248,7 +248,8 @@ fun ColorPaletteScreenMiuix(
                             stringResource(R.string.app_name_kowsu),
                             stringResource(R.string.app_name_official),
                         )
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalPageBackdrop.current,
                             title = stringResource(id = R.string.settings_app_icon),
                             items = iconModes,
                             startAction = {

@@ -4,10 +4,8 @@ import android.os.ParcelFileDescriptor
 import chromeos_update_engine.UpdateMetadata.DeltaArchiveManifest
 import chromeos_update_engine.UpdateMetadata.Extent
 import chromeos_update_engine.UpdateMetadata.InstallOperation
-import chromeos_update_engine.UpdateMetadata.PartitionUpdate
 import me.weishu.kernelsu.core.utils.DataSourceChannel
 import okhttp3.OkHttpClient
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.archivers.zip.ZipMethod
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -18,7 +16,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
 import me.weishu.kernelsu.core.tasks.BootKernelVersion

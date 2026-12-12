@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -32,13 +31,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,9 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -70,15 +64,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.SearchStatus
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import me.weishu.kernelsu.ui.component.miuix.GlassSearchButton
 import me.weishu.kernelsu.ui.component.bottombar.KernelTool
 import me.weishu.kernelsu.ui.component.bottombar.KernelToolTopAppBarMiuix
 import me.weishu.kernelsu.ui.component.bottombar.RegisterTabReselect
-import me.weishu.kernelsu.ui.component.miuix.SearchBarFake
-import me.weishu.kernelsu.ui.component.miuix.SearchBox
 import me.weishu.kernelsu.ui.component.miuix.SearchPager
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.BootKernelAnalyzer
 import me.weishu.kernelsu.ui.util.PayloadExtractor
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
@@ -102,7 +96,6 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -123,9 +116,6 @@ fun PayloadMiuix(
     val barColor = if (blurActive) Color.Transparent else colorScheme.surface
     val scrollBehavior = MiuixScrollBehavior()
     val density = LocalDensity.current
-    val dynamicTopPadding by remember {
-        derivedStateOf { 12.dp * (1f - scrollBehavior.state.collapsedFraction) }
-    }
 
     val listState = rememberLazyListState()
     val searchListState = rememberLazyListState()
@@ -182,9 +172,7 @@ fun PayloadMiuix(
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 if (uiState.metadata != null) {
-                    searchStatus.TopAppBarAnim(backgroundColor = barColor) {
                         MiuixTopAppBar(
                             color = barColor,
                             title = stringResource(R.string.payload_extract_title),
@@ -196,13 +184,16 @@ fun PayloadMiuix(
                                         modifier = Modifier.graphicsLayer {
                                             if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                         },
-                                        imageVector = MiuixIcons.Back,
+                                        imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                                         contentDescription = null,
                                         tint = colorScheme.onSurface,
                                     )
                                 }
                             },
                             actions = {
+                                GlassSearchButton(searchStatus.label) {
+                                    onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
+                                }
                                 if (uiState.partitions.isNotEmpty()) {
                                     MiuixIconButton(onClick = { viewModel.extractAll(context) }) {
                                         MiuixIcon(Icons.Outlined.FileDownload, contentDescription = stringResource(R.string.payload_extract_all))
@@ -218,33 +209,7 @@ fun PayloadMiuix(
                                 }
                             },
                             // Request 2: Unified SearchBarFake matching Kconfig, Kallsyms, Dmesg, CrashLog
-                            bottomContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
-                                        .onGloballyPositioned { coordinates ->
-                                            with(density) {
-                                                val newOffsetY = coordinates.positionInWindow().y.toDp()
-                                                if (searchStatus.offsetY != newOffsetY) {
-                                                    onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
-                                                }
-                                            }
-                                        }
-                                        .then(
-                                            if (searchStatus.isCollapsed()) {
-                                                Modifier.pointerInput(Unit) {
-                                                    detectTapGestures {
-                                                        onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
-                                                    }
-                                                }
-                                            } else Modifier,
-                                        ),
-                                ) {
-                                    SearchBarFake(searchStatus.label, dynamicTopPadding)
-                                }
-                            }
                         )
-                    }
                 } else {
                     KernelToolTopAppBarMiuix(
                         currentTool = KernelTool.Payload,
@@ -254,6 +219,9 @@ fun PayloadMiuix(
                         color = barColor,
                         scrollBehavior = scrollBehavior,
                         actions = {
+                            GlassSearchButton(searchStatus.label) {
+                                onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
+                            }
                             MiuixIconButton(onClick = {
                                 filePickerLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
                             }) {
@@ -265,44 +233,10 @@ fun PayloadMiuix(
                         }
                     )
                 }
-            }
         },
-        popupHost = {
-            if (uiState.metadata != null) {
-                searchStatus.SearchPager(
-                    onSearchStatusChange = ::onSearchStatusChange,
-                    defaultResult = {
-                        PayloadListContentMiuix(
-                            uiState = uiState,
-                            partitions = filteredPartitions,
-                            viewModel = viewModel,
-                            context = context,
-                            listState = searchListState,
-                            bottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
-                            bottomInnerPadding = bottomInnerPadding,
-                            showMetadataCard = false,
-                            onClearSelectedFile = viewModel::resetPayload
-                        )
-                    },
-                    searchBarTopPadding = dynamicTopPadding,
-                ) {
-                    PayloadListContentMiuix(
-                        uiState = uiState,
-                        partitions = filteredPartitions,
-                        viewModel = viewModel,
-                        context = context,
-                        listState = searchListState,
-                        bottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
-                        bottomInnerPadding = bottomInnerPadding,
-                        showMetadataCard = false,
-                        onClearSelectedFile = viewModel::resetPayload
-                    )
-                }
-            }
-        },
+        popupHost = {},
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        searchStatus.SearchBox {
             Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
                 when {
                     uiState.isLoading -> {
@@ -391,6 +325,25 @@ fun PayloadMiuix(
                     }
                 }
             }
+        if (uiState.metadata != null) {
+            val searchListContent: @Composable (LazyListState, PaddingValues) -> Unit = { s, padding ->
+                PayloadListContentMiuix(
+                    uiState = uiState,
+                    partitions = filteredPartitions,
+                    viewModel = viewModel,
+                    context = context,
+                    listState = s,
+                    bottomPadding = padding.calculateBottomPadding(),
+                    bottomInnerPadding = bottomInnerPadding,
+                    showMetadataCard = false,
+                    onClearSelectedFile = viewModel::resetPayload
+                )
+            }
+            searchStatus.SearchPager(
+                onSearchStatusChange = ::onSearchStatusChange,
+                defaultResult = searchListContent,
+                result = searchListContent,
+            )
         }
     }
 

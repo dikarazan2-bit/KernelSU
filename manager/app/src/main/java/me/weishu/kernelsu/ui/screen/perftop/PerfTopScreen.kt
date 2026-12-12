@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -69,7 +68,6 @@ import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.PerfTopUiState
 import me.weishu.kernelsu.ui.viewmodel.PerfTopViewModel
@@ -185,7 +183,6 @@ private fun PerfTopMiuix(state: PerfTopUiState, onRefresh: () -> Unit) {
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 MiuixTopAppBar(
                     color = barColor,
                     title = stringResource(R.string.perftop_title),
@@ -200,7 +197,6 @@ private fun PerfTopMiuix(state: PerfTopUiState, onRefresh: () -> Unit) {
                         }
                     },
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars

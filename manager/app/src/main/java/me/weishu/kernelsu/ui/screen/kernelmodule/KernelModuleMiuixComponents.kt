@@ -51,8 +51,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Copy
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 @Composable
@@ -339,7 +340,7 @@ internal fun KmodBlockedSectionMiuix(
                                 enabled = !state.busy,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Close,
+                                    imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
                                     contentDescription = stringResource(R.string.kmod_remove),
                                     tint = colorScheme.onSurfaceVariantActions,
                                 )
@@ -509,7 +510,7 @@ internal fun KmodLoadedModuleRowMiuix(
                         )
                         Spacer(Modifier.width(6.dp))
                         Icon(
-                            imageVector = MiuixIcons.Copy,
+                            imageVector = MiuixIcons.Symbol.Copy.toImageVector(),
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                             tint = colorScheme.onSurfaceVariantSummary,

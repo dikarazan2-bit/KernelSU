@@ -5,17 +5,11 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ShellUtils
-import com.topjohnwu.superuser.io.SuFile
-import com.topjohnwu.superuser.io.SuFileInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.BuildConfig
 import me.weishu.kernelsu.R
 import java.io.File
-import java.io.InputStream
-import java.io.InputStreamReader
-import java.util.Locale
-import java.util.zip.GZIPInputStream
 
 enum class CrashLogSourceType(val labelRes: Int) {
     PSTORE(R.string.crash_source_pstore),

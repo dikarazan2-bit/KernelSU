@@ -65,7 +65,6 @@ import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.ColorCalibrationUiState
 import me.weishu.kernelsu.ui.viewmodel.ColorCalibrationViewModel
@@ -185,7 +184,6 @@ private fun ColorCalibrationScreenMiuix(
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 MiuixTopAppBar(
                     color = barColor,
                     title = stringResource(R.string.color_calibration_title),
@@ -200,7 +198,6 @@ private fun ColorCalibrationScreenMiuix(
                         }
                     },
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars

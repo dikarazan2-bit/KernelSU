@@ -93,7 +93,7 @@ fun TuningThermalAppsScreen() {
         viewModel.refresh()
         val loaded = SuperUserViewModel.loadApps(useCache = true)
             .getOrNull()
-            ?.first
+            ?.suApps
             .orEmpty()
             .filter { app ->
                 val info = app.packageInfo.applicationInfo ?: return@filter false

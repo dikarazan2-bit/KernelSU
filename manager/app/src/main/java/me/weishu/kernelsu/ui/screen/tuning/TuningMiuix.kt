@@ -43,7 +43,6 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,16 +64,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.TextFieldDefaults
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.bottombar.KernelTool
 import me.weishu.kernelsu.ui.component.bottombar.KernelToolTopAppBarMiuix
 import me.weishu.kernelsu.ui.component.bottombar.RegisterTabReselect
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.TuningUiState
 import kotlinx.coroutines.delay
@@ -119,7 +115,6 @@ fun TuningScreenMiuix(
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 KernelToolTopAppBarMiuix(
                     currentTool = KernelTool.Tuning,
                     isRootTab = isRootTab,
@@ -128,7 +123,6 @@ fun TuningScreenMiuix(
                     color = barColor,
                     scrollBehavior = scrollBehavior,
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars

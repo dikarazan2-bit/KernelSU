@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -34,9 +33,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,20 +56,17 @@ import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.ListPopupDefaults
 import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.SearchStatus
+import me.weishu.kernelsu.ui.component.miuix.GlassSearchButton
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.SearchAppBar
 import me.weishu.kernelsu.ui.component.material.TopBarBackButton
-import me.weishu.kernelsu.ui.component.miuix.SearchBarFake
-import me.weishu.kernelsu.ui.component.miuix.SearchBox
 import me.weishu.kernelsu.ui.component.miuix.SearchPager
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Navigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.CrashLogHelper
 import me.weishu.kernelsu.ui.util.CrashLogSource
-import me.weishu.kernelsu.ui.util.CrashLogSourceType
 import me.weishu.kernelsu.ui.util.PanicAnalysis
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.CrashLogUiState
@@ -93,7 +86,8 @@ import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -142,9 +136,6 @@ fun CrashLogScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val density = LocalDensity.current
     val scrollBehavior = MiuixScrollBehavior()
-    val dynamicTopPadding by remember {
-        derivedStateOf { 12.dp * (1f - scrollBehavior.state.collapsedFraction) }
-    }
     val backdrop = rememberBlurBackdrop(enableBlur)
     val blurActive = backdrop != null
     val barColor = if (blurActive) Color.Transparent else colorScheme.surface
@@ -181,8 +172,6 @@ fun CrashLogScreenMiuix(
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
-                searchStatus.TopAppBarAnim(backgroundColor = barColor) {
                     MiuixTopAppBar(
                         title = stringResource(R.string.crash_analyzer_title),
                         color = barColor,
@@ -190,13 +179,16 @@ fun CrashLogScreenMiuix(
                         navigationIcon = {
                             MiuixIconButton(onClick = { navigator.pop() }) {
                                 MiuixIcon(
-                                    imageVector = MiuixIcons.Back,
+                                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
                                     contentDescription = null,
                                     tint = colorScheme.onSurface,
                                 )
                             }
                         },
                         actions = {
+                            GlassSearchButton(searchStatus.label) {
+                                onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
+                            }
                             if (uiState.availableSources.isNotEmpty()) {
                                 Box {
                                     val showSourcePopup = remember { mutableStateOf(false) }
@@ -354,61 +346,11 @@ fun CrashLogScreenMiuix(
                                 }
                             }
                         },
-                        bottomContent = {
-                            Box(
-                                modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
-                                    .onGloballyPositioned { coordinates ->
-                                        with(density) {
-                                            val newOffsetY = coordinates.positionInWindow().y.toDp()
-                                            if (searchStatus.offsetY != newOffsetY) {
-                                                onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
-                                            }
-                                        }
-                                    }
-                                    .then(
-                                        if (searchStatus.isCollapsed()) {
-                                            Modifier.pointerInput(Unit) {
-                                                detectTapGestures {
-                                                    onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
-                                                }
-                                            }
-                                        } else Modifier,
-                                    ),
-                            ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
-                            }
-                        }
                     )
-                }
-            }
         },
-        popupHost = {
-            searchStatus.SearchPager(
-                onSearchStatusChange = ::onSearchStatusChange,
-                defaultResult = {
-                    CrashLogContentMiuix(
-                        uiState = uiState,
-                        context = context,
-                        listState = searchListState,
-                        bottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
-                        coroutineScope = coroutineScope,
-                    )
-                },
-                searchBarTopPadding = dynamicTopPadding,
-            ) {
-                CrashLogContentMiuix(
-                    uiState = uiState,
-                    context = context,
-                    listState = searchListState,
-                    bottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
-                    coroutineScope = coroutineScope,
-                )
-            }
-        },
+        popupHost = {},
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        searchStatus.SearchBox {
             Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
                 CrashLogContentMiuix(
                     uiState = uiState,
@@ -419,7 +361,20 @@ fun CrashLogScreenMiuix(
                     coroutineScope = coroutineScope,
                 )
             }
+        val searchListContent: @Composable (LazyListState, PaddingValues) -> Unit = { s, padding ->
+            CrashLogContentMiuix(
+                uiState = uiState,
+                context = context,
+                listState = s,
+                innerPadding = padding,
+                coroutineScope = coroutineScope,
+            )
         }
+        searchStatus.SearchPager(
+            onSearchStatusChange = ::onSearchStatusChange,
+            defaultResult = searchListContent,
+            result = searchListContent,
+        )
     }
 }
 

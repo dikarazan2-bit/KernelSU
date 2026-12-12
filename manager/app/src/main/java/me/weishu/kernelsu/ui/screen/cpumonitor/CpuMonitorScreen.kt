@@ -76,7 +76,6 @@ import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.CpuMonitorUiState
 import me.weishu.kernelsu.ui.viewmodel.CpuMonitorViewModel
@@ -217,7 +216,6 @@ private fun CpuMonitorMiuix(state: CpuMonitorUiState, callbacks: CpuCallbacks) {
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 MiuixTopAppBar(
                     color = barColor,
                     title = stringResource(R.string.cpu_monitor_title),
@@ -232,7 +230,6 @@ private fun CpuMonitorMiuix(state: CpuMonitorUiState, callbacks: CpuCallbacks) {
                         }
                     },
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars

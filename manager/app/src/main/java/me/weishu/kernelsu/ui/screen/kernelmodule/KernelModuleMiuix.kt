@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -48,7 +46,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,9 +56,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -73,15 +67,13 @@ import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.SearchStatus
+import me.weishu.kernelsu.ui.component.miuix.GlassSearchButton
 import me.weishu.kernelsu.ui.component.bottombar.KernelTool
 import me.weishu.kernelsu.ui.component.bottombar.KernelToolTopAppBarMiuix
 import me.weishu.kernelsu.ui.component.bottombar.RegisterTabReselect
-import me.weishu.kernelsu.ui.component.miuix.SearchBarFake
-import me.weishu.kernelsu.ui.component.miuix.SearchBox
 import me.weishu.kernelsu.ui.component.miuix.SearchPager
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.KernelModule
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.KernelModuleUiState
@@ -99,8 +91,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.extended.Ok
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -122,9 +115,6 @@ fun KernelModuleScreenMiuix(
     val blurActive = backdrop != null
     val barColor = if (blurActive) Color.Transparent else colorScheme.surface
     val scrollBehavior = MiuixScrollBehavior()
-    val dynamicTopPadding by remember {
-        derivedStateOf { 12.dp * (1f - scrollBehavior.state.collapsedFraction) }
-    }
     val listState = rememberLazyListState()
     val searchListState = rememberLazyListState()
     val layoutDirection = LocalLayoutDirection.current
@@ -186,8 +176,6 @@ fun KernelModuleScreenMiuix(
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop) {
-                searchStatus.TopAppBarAnim(backgroundColor = barColor) {
                     KernelToolTopAppBarMiuix(
                         currentTool = KernelTool.KernelModule,
                         isRootTab = isRootTab,
@@ -196,6 +184,9 @@ fun KernelModuleScreenMiuix(
                         color = barColor,
                         scrollBehavior = scrollBehavior,
                         actions = {
+                            GlassSearchButton(searchStatus.label) {
+                                onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
+                            }
                             IconButton(onClick = actions.onRefresh) {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
@@ -211,36 +202,7 @@ fun KernelModuleScreenMiuix(
                                 )
                             }
                         },
-                        bottomContent = {
-                            Box(
-                                modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
-                                    .onGloballyPositioned { coordinates ->
-                                        with(density) {
-                                            val newOffsetY = coordinates.positionInWindow().y.toDp()
-                                            if (searchStatus.offsetY != newOffsetY) {
-                                                onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
-                                            }
-                                        }
-                                    }
-                                    .then(
-                                        if (searchStatus.isCollapsed()) {
-                                            Modifier.pointerInput(Unit) {
-                                                detectTapGestures {
-                                                    onSearchStatusChange(
-                                                        searchStatus.copy(current = SearchStatus.Status.EXPANDING)
-                                                    )
-                                                }
-                                            }
-                                        } else Modifier,
-                                    ),
-                            ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
-                            }
-                        },
                     )
-                }
-            }
         },
         floatingActionButton = {
             AnimatedVisibility(
@@ -278,7 +240,7 @@ fun KernelModuleScreenMiuix(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Ok,
+                            imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
                             contentDescription = label,
                             modifier = Modifier.size(20.dp),
                             tint = colorScheme.onPrimary,
@@ -303,52 +265,11 @@ fun KernelModuleScreenMiuix(
                 }
             }
         },
-        popupHost = {
-            val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-            val searchContentPadding = PaddingValues(
-                top = 12.dp,
-                start = 0.dp,
-                end = 0.dp,
-                bottom = maxOf(
-                    maxOf(bottomInnerPadding, navBarsBottom),
-                    imeBottomPadding,
-                ) + animatedBottomPadding,
-            )
-            searchStatus.SearchPager(
-                onSearchStatusChange = ::onSearchStatusChange,
-                defaultResult = {
-                    KernelModuleSearchListMiuix(
-                        modules = moduleUiState.modules,
-                        blockUiState = blockUiState,
-                        actions = actions,
-                        context = context,
-                        listState = searchListState,
-                        contentPadding = searchContentPadding,
-                        isSearch = false,
-                    )
-                },
-                searchBarTopPadding = dynamicTopPadding,
-            ) {
-                val latestModules = rememberUpdatedState(moduleUiState.filteredModules)
-                ScrollToTopOnChange(searchListState, moduleUiState.searchQuery) {
-                    latestModules.value
-                }
-                KernelModuleSearchListMiuix(
-                    modules = moduleUiState.filteredModules,
-                    blockUiState = blockUiState,
-                    actions = actions,
-                    context = context,
-                    listState = searchListState,
-                    contentPadding = searchContentPadding,
-                    isSearch = true,
-                )
-            }
-        },
+        popupHost = {},
         contentWindowInsets = WindowInsets.systemBars
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        searchStatus.SearchBox {
             PullToRefresh(
                 isRefreshing = isRefreshing,
                 pullToRefreshState = pullToRefreshState,
@@ -490,7 +411,35 @@ fun KernelModuleScreenMiuix(
                     }
                 }
             }
+        val defaultSearchContent: @Composable (LazyListState, PaddingValues) -> Unit = { s, padding ->
+            KernelModuleSearchListMiuix(
+                modules = moduleUiState.modules,
+                blockUiState = blockUiState,
+                actions = actions,
+                context = context,
+                listState = s,
+                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = maxOf(bottomInnerPadding, navBarsBottom) + animatedBottomPadding),
+                isSearch = false,
+            )
         }
+        val searchContent: @Composable (LazyListState, PaddingValues) -> Unit = { s, padding ->
+            val latestModules = rememberUpdatedState(moduleUiState.filteredModules)
+            ScrollToTopOnChange(s, moduleUiState.searchQuery) { latestModules.value }
+            KernelModuleSearchListMiuix(
+                modules = moduleUiState.filteredModules,
+                blockUiState = blockUiState,
+                actions = actions,
+                context = context,
+                listState = s,
+                contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = maxOf(bottomInnerPadding, navBarsBottom) + animatedBottomPadding),
+                isSearch = true,
+            )
+        }
+        searchStatus.SearchPager(
+            onSearchStatusChange = ::onSearchStatusChange,
+            defaultResult = defaultSearchContent,
+            result = searchContent,
+        )
     }
 }
 
@@ -529,7 +478,7 @@ private fun KernelModuleSearchListMiuix(
                     ) {
                         Icon(
                             imageVector = if (isSearch) {
-                                MiuixIcons.Basic.Search
+                                MiuixIcons.Symbol.Search.toImageVector()
                             } else {
                                 Icons.Rounded.ViewModule
                             },

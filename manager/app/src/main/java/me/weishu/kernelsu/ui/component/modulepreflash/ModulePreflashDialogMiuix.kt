@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
 import me.weishu.kernelsu.ui.util.ModulePreflashResult
-import me.weishu.kernelsu.ui.util.ModuleRiskItem
 import me.weishu.kernelsu.ui.util.ModuleRiskLevel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card

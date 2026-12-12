@@ -304,7 +304,7 @@ private fun String.toDocumentUri(baseUrl: String?): URI? = runCatching {
 private fun documentPalette(): DocumentPalette {
     val dark = isInDarkTheme()
     return when (LocalUiMode.current) {
-        UiMode.Material -> MaterialTheme.colorScheme.run {
+        UiMode.Material, UiMode.Minimal -> MaterialTheme.colorScheme.run {
             DocumentPalette(
                 TextStyle(color = onSurface, fontSize = 15.sp, lineHeight = 23.sp),
                 onSurfaceVariant, primary, outlineVariant, surfaceContainerHigh, surfaceContainerLow, dark,

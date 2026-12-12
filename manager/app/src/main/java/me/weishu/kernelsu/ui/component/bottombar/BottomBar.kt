@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import me.weishu.kernelsu.ui.LocalMainPagerState
-import kotlin.math.abs
 
 class MainPagerState(
     val pagerState: PagerState,

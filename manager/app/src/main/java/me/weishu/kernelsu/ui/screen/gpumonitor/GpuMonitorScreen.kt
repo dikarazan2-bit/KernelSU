@@ -74,7 +74,6 @@ import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.GpuMonitorUiState
 import me.weishu.kernelsu.ui.viewmodel.GpuMonitorViewModel
@@ -203,7 +202,6 @@ private fun GpuMonitorMiuix(state: GpuMonitorUiState, callbacks: GpuCallbacks) {
 
     MiuixScaffold(
         topBar = {
-            BlurredBar(backdrop) {
                 MiuixTopAppBar(
                     color = barColor,
                     title = stringResource(R.string.gpu_monitor_title),
@@ -218,7 +216,6 @@ private fun GpuMonitorMiuix(state: GpuMonitorUiState, callbacks: GpuCallbacks) {
                         }
                     },
                 )
-            }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars

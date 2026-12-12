@@ -420,23 +420,10 @@ private fun AboutContent(
                         color = colorScheme.onSurfaceVariantSummary,
                         fontSize = 14.sp,
                     )
-                    Card(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .then(
-                                if (enableBlur) {
-                                    Modifier.textureBlur(
-                                        backdrop = backdrop,
-                                        shape = RoundedCornerShape(16.dp),
-                                        blurRadius = 60f,
-                                        colors = BlurColors(blendColors = blendColors),
-                                        enabled = true,
-                                    )
-                                } else Modifier
-                            ),
-                        colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
+                    GlassCard(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        colors = GlassCardDefaults.colors(
+                            color = if (effectBackground) GlassCardDefaults.color() else colorScheme.surfaceContainer,
                         ),
                     ) {
                         state.credits.forEach {

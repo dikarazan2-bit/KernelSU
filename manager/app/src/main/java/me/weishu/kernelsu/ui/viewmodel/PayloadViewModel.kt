@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.util.ArbExtractor
 import me.weishu.kernelsu.ui.util.BootKernelAnalyzer
 import me.weishu.kernelsu.ui.util.PayloadExtractor

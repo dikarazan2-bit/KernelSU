@@ -14,9 +14,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -310,7 +307,6 @@ open class MainActivity : ComponentActivity() {
                                         }
                                         else -> navigator.pop()
                                     }
-                                }
                             }) {
                             entry<Route.Main>(swipeDismiss = swipeDismiss) { mainScreenEntry(it) }
                             entry<Route.About>(swipeDismiss = swipeDismiss) { MinimalPage(isMinimal) { AboutScreen() } }
@@ -562,7 +558,7 @@ fun MainScreen(
         val pagerContent = @Composable { bottomInnerPadding: Dp ->
 
             val mainModifier = Modifier
-                .then(if (enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier)
+                .then(if (uiMode == UiMode.Miuix && enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier)
 
             Box(modifier = if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
                 if (scrollAnimation) {
@@ -575,7 +571,7 @@ fun MainScreen(
                                 mode = pagerMode,
                                 enabled = isFullFeatured,
                             )
-                            .then(if (enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier),
+                            .then(if (uiMode == UiMode.Miuix && enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier),
                         state = mainPagerState.pagerState,
                         beyondViewportPageCount = if (contentReady) 3 else 0,
                         overscrollEffect = null,
@@ -625,6 +621,7 @@ fun MainScreen(
                             page = page,
                             navigator = navController,
                             bottomInnerPadding = bottomInnerPadding,
+                            moduleViewModel = moduleViewModel,
                             isCurrentPage = page == settledPage,
                             contentReady = contentReady
                         )
@@ -718,7 +715,7 @@ private fun MainPagerPage(
     val shouldFreeze = remember(freeze) { { freeze.value } }
     when (uiMode) {
         UiMode.Miuix -> WithMiuixPageRailInsets(shouldFreeze, content)
-        UiMode.Material -> Box(remember(shouldFreeze) { Modifier.keepPageWidthWhileFrozen(shouldFreeze) }) { content() }
+        UiMode.Material, UiMode.Minimal -> Box(remember(shouldFreeze) { Modifier.keepPageWidthWhileFrozen(shouldFreeze) }) { content() }
     }
 }
 
