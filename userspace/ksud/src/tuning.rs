@@ -14,7 +14,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::defs;
 
@@ -257,30 +257,29 @@ fn read_proc_uid(pid: u32) -> Option<u32> {
     })
 }
 
-fn foreground_uids() -> Vec<u32> {
+/// First mapped profile whose app is currently in the top-app cgroup, if any.
+/// Stops scanning at the first hit so the watcher does not stat every pid in
+/// the cgroup on every tick.
+fn foreground_mapped_profile(mappings: &HashMap<u32, i32>) -> Option<i32> {
     for path in TOP_APP_CGROUP_NODES {
         let Ok(content) = fs::read_to_string(path) else {
             continue;
         };
 
-        let mut uids = Vec::new();
         for pid in content
             .lines()
             .filter_map(|line| line.trim().parse::<u32>().ok())
         {
             if let Some(uid) = read_proc_uid(pid)
                 && uid >= MIN_APP_UID
-                && !uids.contains(&uid)
+                && let Some(index) = mappings.get(&uid)
             {
-                uids.push(uid);
-                if uids.len() >= 8 {
-                    break;
-                }
+                return Some(*index);
             }
         }
-        return uids;
+        return None;
     }
-    Vec::new()
+    None
 }
 
 fn load_config() -> HashMap<String, String> {
@@ -768,18 +767,27 @@ pub fn run_tuning_watch() -> Result<()> {
     // Otherwise the vendor thermal HAL keeps control of the node.
     let mut applied_override: Option<i32> = None;
     let mut tick: u32 = 0;
+    let mut cached_config: Option<HashMap<String, String>> = None;
+    let mut cached_mtime: Option<SystemTime> = None;
 
     loop {
-        let config = load_config();
-        let mappings = parse_app_thermals(&config);
+        let mtime = fs::metadata(config_path())
+            .and_then(|m| m.modified())
+            .ok();
+        if cached_config.is_none() || mtime != cached_mtime {
+            cached_config = Some(load_config());
+            cached_mtime = mtime;
+        }
+        let config = cached_config.as_ref().expect("config just loaded");
+        let mappings = parse_app_thermals(config);
 
-        if mappings.is_empty() && !charge_limit_running(&config) {
+        if mappings.is_empty() && !charge_limit_running(config) {
             // Fall back to a clean state before leaving.
             if applied_override.is_some() {
-                restore_global_thermal(&config);
+                restore_global_thermal(config);
             }
             if let Some(gate) = find_charge_gate()
-                && !(gate.input_suspend && bypass_active(&config))
+                && !(gate.input_suspend && bypass_active(config))
             {
                 set_charging_gate(&gate, false);
             }
@@ -789,17 +797,15 @@ pub fn run_tuning_watch() -> Result<()> {
 
         if mappings.is_empty() {
             if applied_override.is_some() {
-                restore_global_thermal(&config);
+                restore_global_thermal(config);
                 applied_override = None;
             }
         } else {
-            let target = foreground_uids()
-                .into_iter()
-                .find_map(|uid| mappings.get(&uid).copied());
+            let target = foreground_mapped_profile(&mappings);
 
             match target {
                 Some(index) if applied_override != Some(index) => {
-                    if let Some(node) = thermal_node(&config) {
+                    if let Some(node) = thermal_node(config) {
                         match write_node(&node, &index.to_string(), true) {
                             Ok(()) => {
                                 applied_override = Some(index);
@@ -810,7 +816,7 @@ pub fn run_tuning_watch() -> Result<()> {
                     }
                 }
                 None if applied_override.is_some() => {
-                    restore_global_thermal(&config);
+                    restore_global_thermal(config);
                     applied_override = None;
                 }
                 _ => {}
@@ -820,7 +826,7 @@ pub fn run_tuning_watch() -> Result<()> {
         if tick % CHARGE_LIMIT_CHECK_TICKS == 0
             && let Some(gate) = find_charge_gate()
         {
-            apply_charge_limit(&config, &gate);
+            apply_charge_limit(config, &gate);
         }
 
         tick = tick.wrapping_add(1);
@@ -1219,12 +1225,6 @@ pub fn apply_persisted() {
         let path = Path::new(CHARGE_CURRENT_MAX);
         if path.exists() {
             set_mode(path, if enabled { 0o644 } else { 0o444 });
-        }
-    }
-
-    if let Some(v) = config.get("charge_current_ua") {
-        if let Ok(ua) = v.parse::<u64>() {
-            let _ = set_charge_current(ua);
         }
     }
 

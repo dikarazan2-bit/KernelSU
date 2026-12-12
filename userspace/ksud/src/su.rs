@@ -60,7 +60,12 @@ fn set_identity(uid: u32, gid: u32, groups: &[u32]) -> Result<()> {
 
 fn resolve_uid(user: &str) -> Result<u32> {
     let c_user = CString::new(user).with_context(|| format!("Invalid user: {user}"))?;
-    let pw = unsafe { libc::getpwnam(c_user.as_ptr()).as_ref() };
+    let pw_ptr = unsafe { libc::getpwnam(c_user.as_ptr()) };
+    let pw = if pw_ptr.is_null() {
+        None
+    } else {
+        Some(unsafe { &*pw_ptr })
+    };
 
     if let Some(pw) = pw {
         return Ok(pw.pw_uid);
@@ -297,20 +302,23 @@ pub fn root_shell() -> Result<()> {
         // This is actually incorrect, i don't know why.
         // command = command.env_clear();
 
-        let pw = unsafe { libc::getpwuid(uid).as_ref() };
+        let pw_ptr = unsafe { libc::getpwuid(uid) };
 
-        if let Some(pw) = pw {
-            let home = unsafe { CStr::from_ptr(pw.pw_dir) };
-            let pw_name = unsafe { CStr::from_ptr(pw.pw_name) };
+        if !pw_ptr.is_null() {
+            let pw = unsafe { &*pw_ptr };
 
-            let home = home.to_string_lossy();
-            let pw_name = pw_name.to_string_lossy();
-
-            command
-                .env("HOME", home.as_ref())
-                .env("USER", pw_name.as_ref())
-                .env("LOGNAME", pw_name.as_ref())
-                .env("SHELL", &shell);
+            if !pw.pw_dir.is_null() {
+                let home = unsafe { CStr::from_ptr(pw.pw_dir) };
+                command.env("HOME", home.to_string_lossy().as_ref());
+            }
+            if !pw.pw_name.is_null() {
+                let pw_name = unsafe { CStr::from_ptr(pw.pw_name) };
+                let pw_name = pw_name.to_string_lossy();
+                command
+                    .env("USER", pw_name.as_ref())
+                    .env("LOGNAME", pw_name.as_ref());
+            }
+            command.env("SHELL", &shell);
         }
     }
 
