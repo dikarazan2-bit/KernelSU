@@ -131,6 +131,7 @@ fun KallsymsScreenMiuix(
                         titleRes = R.string.kallsyms_title,
                         navigator = navigator,
                         color = barColor,
+                        backdrop = backdrop,
                         scrollBehavior = scrollBehavior,
                         actions = {
                             GlassSearchButton(searchStatus.label) {

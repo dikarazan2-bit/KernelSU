@@ -182,6 +182,7 @@ fun KernelModuleScreenMiuix(
                         titleRes = R.string.kernel_modules,
                         navigator = navigator,
                         color = barColor,
+                        backdrop = backdrop,
                         scrollBehavior = scrollBehavior,
                         actions = {
                             GlassSearchButton(searchStatus.label) {

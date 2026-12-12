@@ -75,6 +75,7 @@ import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.BootKernelAnalyzer
 import me.weishu.kernelsu.ui.util.PayloadExtractor
+import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.PartitionState
 import me.weishu.kernelsu.ui.viewmodel.PayloadUiState
@@ -172,6 +173,7 @@ fun PayloadMiuix(
 
     MiuixScaffold(
         topBar = {
+            BlurredBar(backdrop) {
                 if (uiState.metadata != null) {
                         MiuixTopAppBar(
                             color = barColor,
@@ -233,6 +235,7 @@ fun PayloadMiuix(
                         }
                     )
                 }
+            }
         },
         popupHost = {},
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),

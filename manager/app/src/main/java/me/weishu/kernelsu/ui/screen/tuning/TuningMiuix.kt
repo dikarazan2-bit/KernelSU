@@ -121,6 +121,7 @@ fun TuningScreenMiuix(
                     titleRes = R.string.tuning_title,
                     navigator = navigator,
                     color = barColor,
+                    backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                 )
         },

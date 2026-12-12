@@ -209,6 +209,7 @@ fun DmesgScreenMiuix(
                 titleRes = R.string.dmesg_title,
                 navigator = navigator,
                 color = barColor,
+                backdrop = backdrop,
                 scrollBehavior = scrollBehavior,
                 actions = {
                     GlassSearchButton(searchStatus.label) {

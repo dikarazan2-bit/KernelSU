@@ -68,6 +68,7 @@ import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.CrashLogHelper
 import me.weishu.kernelsu.ui.util.CrashLogSource
 import me.weishu.kernelsu.ui.util.PanicAnalysis
+import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.CrashLogUiState
 import me.weishu.kernelsu.ui.viewmodel.CrashLogViewModel
@@ -172,6 +173,7 @@ fun CrashLogScreenMiuix(
 
     MiuixScaffold(
         topBar = {
+            BlurredBar(backdrop) {
                     MiuixTopAppBar(
                         title = stringResource(R.string.crash_analyzer_title),
                         color = barColor,
@@ -347,6 +349,7 @@ fun CrashLogScreenMiuix(
                             }
                         },
                     )
+            }
         },
         popupHost = {},
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),

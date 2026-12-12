@@ -112,6 +112,8 @@ import me.weishu.kernelsu.ui.LocalMainPagerState
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
+import me.weishu.kernelsu.ui.util.BlurredBar
+import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 
 @Composable
 fun BottomBarMaterial(
@@ -122,6 +124,7 @@ fun BottomBarMaterial(
     if (!fullFeatured) return
 
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
+    val bottomBlurBackdrop = if (LocalUiMode.current == UiMode.Minimal) LocalPageBackdrop.current else null
     val mainPagerState = LocalMainPagerState.current
     val currentKernelTool = LocalKernelTool.current
     val haptic = LocalHapticFeedback.current
@@ -161,9 +164,10 @@ fun BottomBarMaterial(
             modifier = modifier,
         )
     } else {
+        BlurredBar(bottomBlurBackdrop, blendColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f)) {
         ShortNavigationBar(
             modifier = modifier,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = if (bottomBlurBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
             windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
             )
@@ -226,6 +230,7 @@ fun BottomBarMaterial(
                 )
             }
         }
+        }
     }
 
     KernelToolSelectDialog(
@@ -260,6 +265,7 @@ private fun FloatingBottomBarMaterial(
     // Minimal-only: hold and slide along the floating dock to preview a tab, and only
     // commit the page change once the finger is released (same feel as the Miuix dock).
     val dragToSwitch = LocalUiMode.current == UiMode.Minimal
+    val minimalBackdrop = if (dragToSwitch) LocalPageBackdrop.current else null
     val animatePill = dragToSwitch
     val barOriginX = remember { mutableFloatStateOf(0f) }
     val itemBounds = remember { mutableStateMapOf<Int, Rect>() }
@@ -330,9 +336,14 @@ private fun FloatingBottomBarMaterial(
             .padding(start = 12.dp, end = 12.dp, bottom = bottomPadding),
         contentAlignment = Alignment.Center
     ) {
+        BlurredBar(
+            backdrop = minimalBackdrop,
+            blendColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f),
+            shape = CircleShape,
+        ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = if (minimalBackdrop != null) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
             tonalElevation = 3.dp,
             shadowElevation = 6.dp,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
@@ -557,6 +568,7 @@ private fun FloatingBottomBarMaterial(
                     }
                 }
             }
+        }
         }
     }
 }

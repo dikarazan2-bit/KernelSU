@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
@@ -69,6 +70,8 @@ import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ui.navigation3.Navigator
+import me.weishu.kernelsu.ui.util.BlurredBar
+import me.weishu.kernelsu.ui.util.frostedBackdrop
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -76,6 +79,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults as MiuixTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
@@ -195,12 +199,19 @@ fun KernelToolTopAppBarMiuix(
     navigator: Navigator,
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surface,
+    backdrop: LayerBackdrop? = null,
     scrollBehavior: ScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
     bottomContent: @Composable () -> Unit = {},
 ) {
+    val blurModifier = Modifier.frostedBackdrop(
+        backdrop = backdrop,
+        shape = RectangleShape,
+        color = MiuixTheme.colorScheme.surface.copy(alpha = 0.87f),
+    )
     if (!isRootTab) {
         val layoutDirection = LocalLayoutDirection.current
+        BlurredBar(backdrop) {
         MiuixTopAppBar(
             color = color,
             title = stringResource(titleRes),
@@ -220,6 +231,7 @@ fun KernelToolTopAppBarMiuix(
             actions = actions,
             bottomContent = bottomContent,
         )
+        }
         return
     }
 
@@ -401,6 +413,7 @@ fun KernelToolTopAppBarMiuix(
             }
         },
         modifier = modifier
+            .then(blurModifier)
             .background(color)
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
