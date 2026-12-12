@@ -593,6 +593,12 @@
     <string name="dmesg_search">搜索内核日志…</string>
     <string name="dmesg_sort_asc">正序</string>
     <string name="dmesg_sort_desc">倒序</string>
+    <string name="dmesg_failure_only">仅错误日志</string>
+    <string name="dmesg_professional">专业视图</string>
+    <string name="dmesg_save_internal">保存到内部存储</string>
+    <string name="dmesg_saved">已保存到下载文件夹</string>
+    <string name="dmesg_save_failed">保存 dmesg 失败</string>
+    <string name="dmesg_no_failures">未找到错误日志</string>
     <string name="share">分享</string>
     <string name="backup_profiles">备份应用配置</string>
     <string name="restore_profiles">恢复应用配置</string>

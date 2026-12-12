@@ -599,6 +599,12 @@
     <string name="dmesg_search">Search dmesg…</string>
     <string name="dmesg_sort_asc">Ascending</string>
     <string name="dmesg_sort_desc">Descending</string>
+    <string name="dmesg_failure_only">Failure only</string>
+    <string name="dmesg_professional">Professional view</string>
+    <string name="dmesg_save_internal">Save to internal storage</string>
+    <string name="dmesg_saved">Saved to Downloads</string>
+    <string name="dmesg_save_failed">Failed to save dmesg</string>
+    <string name="dmesg_no_failures">No failure logs found</string>
     <string name="share">Share</string>
     <string name="backup_profiles">Backup app profiles</string>
     <string name="restore_profiles">Restore app profiles</string>

@@ -36,6 +36,8 @@ interface SettingsRepository {
     /** Name of the [me.weishu.kernelsu.ui.screen.modulerepo.RepoSort] entry. */
     var moduleRepoSortOrder: String
     var dmesgSortOrder: Int
+    var dmesgFailureOnly: Boolean
+    var dmesgProfessionalDisplay: Boolean
     var superuserShowSystemApps: Boolean
     var superuserShowOnlyPrimaryUserApps: Boolean
     var superuserSortOption: Int

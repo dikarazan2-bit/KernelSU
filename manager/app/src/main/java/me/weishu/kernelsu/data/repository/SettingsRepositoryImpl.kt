@@ -202,6 +202,14 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getInt("dmesg_sort_order", DmesgOrder.ASCENDING.ordinal)
         set(value) = prefs.edit { putInt("dmesg_sort_order", value) }
 
+    override var dmesgFailureOnly: Boolean
+        get() = prefs.getBoolean("dmesg_failure_only", false)
+        set(value) = prefs.edit { putBoolean("dmesg_failure_only", value) }
+
+    override var dmesgProfessionalDisplay: Boolean
+        get() = prefs.getBoolean("dmesg_professional_display", false)
+        set(value) = prefs.edit { putBoolean("dmesg_professional_display", value) }
+
     override var superuserShowSystemApps: Boolean
         get() = prefs.getBoolean("show_system_apps", false)
         set(value) = prefs.edit { putBoolean("show_system_apps", value) }

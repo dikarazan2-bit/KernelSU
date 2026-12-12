@@ -10,9 +10,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Share
@@ -24,6 +30,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -34,6 +41,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,9 +68,14 @@ import me.weishu.kernelsu.ui.component.miuix.SearchPager
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Navigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.LocalMinimalWallpaperBitmap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.weishu.kernelsu.ui.util.DmesgEntry
 import me.weishu.kernelsu.ui.util.exportDmesgToFile
+import me.weishu.kernelsu.ui.util.saveDmesgToDownloads
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.DmesgOrder
 import me.weishu.kernelsu.ui.viewmodel.DmesgUiState
@@ -98,6 +111,8 @@ fun DmesgScreen(isRootTab: Boolean = false) {
             onRefresh = viewModel::loadDmesg,
             onToggleLive = viewModel::toggleLiveMode,
             onSetOrder = viewModel::setOrder,
+            onToggleFailureOnly = viewModel::setFailureOnly,
+            onToggleProfessionalDisplay = viewModel::setProfessionalDisplay,
             context = context,
             navigator = navigator,
             isRootTab = isRootTab,
@@ -108,6 +123,8 @@ fun DmesgScreen(isRootTab: Boolean = false) {
             onRefresh = viewModel::loadDmesg,
             onToggleLive = viewModel::toggleLiveMode,
             onSetOrder = viewModel::setOrder,
+            onToggleFailureOnly = viewModel::setFailureOnly,
+            onToggleProfessionalDisplay = viewModel::setProfessionalDisplay,
             context = context,
             navigator = navigator,
             isRootTab = isRootTab,
@@ -122,6 +139,8 @@ fun DmesgScreenMiuix(
     onRefresh: () -> Unit,
     onToggleLive: () -> Unit,
     onSetOrder: (DmesgOrder) -> Unit,
+    onToggleFailureOnly: (Boolean) -> Unit,
+    onToggleProfessionalDisplay: (Boolean) -> Unit,
     context: Context,
     navigator: Navigator,
     isRootTab: Boolean = false,
@@ -157,6 +176,27 @@ fun DmesgScreenMiuix(
         onSearch(nextStatus.searchText)
     }
 
+    val savedMessage = stringResource(R.string.dmesg_saved)
+    val saveFailedMessage = stringResource(R.string.dmesg_save_failed)
+    val noFailuresMessage = stringResource(R.string.dmesg_no_failures)
+    fun saveDmesgInternal() {
+        val snapshot = if (uiState.failureOnly) uiState.lines.filter { it.isFailure } else uiState.lines
+        if (uiState.failureOnly && snapshot.isEmpty()) {
+            Toast.makeText(context, noFailuresMessage, Toast.LENGTH_SHORT).show()
+            return
+        }
+        coroutineScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                saveDmesgToDownloads(context, snapshot, uiState.failureOnly)
+            }
+            Toast.makeText(
+                context,
+                if (saved != null) savedMessage else saveFailedMessage,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
     val latestLines = rememberUpdatedState(uiState.filteredLines)
     ScrollToTopOnChange(listState, uiState.order, uiState.searchQuery) { latestLines.value }
     ScrollToTopOnChange(searchListState, uiState.order, uiState.searchQuery) { latestLines.value }
@@ -173,6 +213,26 @@ fun DmesgScreenMiuix(
                 actions = {
                     GlassSearchButton(searchStatus.label) {
                         onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
+                    }
+                    MiuixIconButton(onClick = { onToggleFailureOnly(!uiState.failureOnly) }) {
+                        MiuixIcon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = stringResource(R.string.dmesg_failure_only),
+                            tint = if (uiState.failureOnly) colorScheme.error else colorScheme.onSurface,
+                        )
+                    }
+                    MiuixIconButton(onClick = { onToggleProfessionalDisplay(!uiState.professionalDisplay) }) {
+                        MiuixIcon(
+                            imageVector = Icons.Outlined.FormatListNumbered,
+                            contentDescription = stringResource(R.string.dmesg_professional),
+                            tint = if (uiState.professionalDisplay) colorScheme.primary else colorScheme.onSurface,
+                        )
+                    }
+                    MiuixIconButton(onClick = { saveDmesgInternal() }) {
+                        MiuixIcon(
+                            imageVector = Icons.Filled.Save,
+                            contentDescription = stringResource(R.string.dmesg_save_internal)
+                        )
                     }
                             Box {
                                 val showSortPopup = remember { mutableStateOf(false) }
@@ -239,6 +299,7 @@ fun DmesgScreenMiuix(
                     listState = listState,
                     scrollBehavior = scrollBehavior,
                     innerPadding = innerPadding,
+                    professional = uiState.professionalDisplay,
                 )
             }
         val searchListContent: @Composable (LazyListState, PaddingValues) -> Unit = { s, padding ->
@@ -247,6 +308,7 @@ fun DmesgScreenMiuix(
                 context = context,
                 listState = s,
                 innerPadding = padding,
+                professional = uiState.professionalDisplay,
             )
         }
         searchStatus.SearchPager(
@@ -259,14 +321,16 @@ fun DmesgScreenMiuix(
 
 @Composable
 private fun DmesgLinesListMiuix(
-    lines: List<String>,
+    lines: List<DmesgEntry>,
     context: Context,
     listState: LazyListState,
     scrollBehavior: ScrollBehavior? = null,
     innerPadding: PaddingValues = PaddingValues(),
     bottomPadding: Dp = 0.dp,
+    professional: Boolean = false,
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    val wallpaperBitmap = LocalMinimalWallpaperBitmap.current
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -289,23 +353,63 @@ private fun DmesgLinesListMiuix(
                 modifier = Modifier.padding(vertical = 4.dp),
             )
         }
-        itemsIndexed(lines) { _, line ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("dmesg", line))
-                    Toast.makeText(context, context.getString(R.string.copy_success), Toast.LENGTH_SHORT).show()
-                },
-            ) {
-                MiuixText(
-                    text = line,
-                    modifier = Modifier.padding(8.dp),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                )
+        itemsIndexed(lines) { _, entry ->
+            val copyLine = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("dmesg", entry.text))
+                Toast.makeText(context, context.getString(R.string.copy_success), Toast.LENGTH_SHORT).show()
+            }
+            if (professional) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (wallpaperBitmap != null) {
+                                Modifier.background(colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clickable { copyLine() }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier.background(colorScheme.primaryContainer, RoundedCornerShape(4.dp))
+                    ) {
+                        MiuixText(
+                            text = entry.seq.toString(),
+                            color = colorScheme.onPrimaryContainer,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    MiuixText(
+                        text = entry.text,
+                        color = if (entry.isFailure) colorScheme.error else colorScheme.onSurface,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    onClick = copyLine,
+                ) {
+                    MiuixText(
+                        text = entry.text,
+                        color = if (entry.isFailure) colorScheme.error else colorScheme.onSurface,
+                        modifier = Modifier.padding(8.dp),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    )
+                }
             }
         }
     }
@@ -318,6 +422,8 @@ fun DmesgScreenMaterial(
     onRefresh: () -> Unit,
     onToggleLive: () -> Unit,
     onSetOrder: (DmesgOrder) -> Unit,
+    onToggleFailureOnly: (Boolean) -> Unit,
+    onToggleProfessionalDisplay: (Boolean) -> Unit,
     context: Context,
     navigator: Navigator,
     isRootTab: Boolean = false,
@@ -422,6 +528,23 @@ fun DmesgScreenMaterial(
                             if (uiState.isLiveMode) "Pause" else "Play"
                         )
                     }
+                    IconButton(onClick = { onToggleFailureOnly(!uiState.failureOnly) }) {
+                        Icon(
+                            Icons.Outlined.ErrorOutline,
+                            stringResource(R.string.dmesg_failure_only),
+                            tint = if (uiState.failureOnly) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                        )
+                    }
+                    IconButton(onClick = { onToggleProfessionalDisplay(!uiState.professionalDisplay) }) {
+                        Icon(
+                            Icons.Outlined.FormatListNumbered,
+                            stringResource(R.string.dmesg_professional),
+                            tint = if (uiState.professionalDisplay) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                        )
+                    }
+                    IconButton(onClick = { saveDmesgInternalMaterial(context, coroutineScope, uiState) }) {
+                        Icon(Icons.Filled.Save, stringResource(R.string.dmesg_save_internal))
+                    }
                     IconButton(onClick = {
                         shareDmesgLines(context, coroutineScope, uiState.filteredLines)
                     }) {
@@ -436,6 +559,7 @@ fun DmesgScreenMaterial(
                         listState = searchListState,
                         scrollBehavior = scrollBehavior,
                         bottomPadding = bottomPadding,
+                        professional = uiState.professionalDisplay,
                     )
                 },
                 defaultContent = { bottomPadding, _ ->
@@ -445,6 +569,7 @@ fun DmesgScreenMaterial(
                         listState = searchListState,
                         scrollBehavior = scrollBehavior,
                         bottomPadding = bottomPadding,
+                        professional = uiState.professionalDisplay,
                     )
                 },
             )
@@ -457,19 +582,22 @@ fun DmesgScreenMaterial(
             listState = listState,
             scrollBehavior = scrollBehavior,
             innerPadding = innerPadding,
+            professional = uiState.professionalDisplay,
         )
     }
 }
 
 @Composable
 private fun DmesgLinesListMaterial(
-    lines: List<String>,
+    lines: List<DmesgEntry>,
     context: Context,
     listState: LazyListState,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     innerPadding: PaddingValues = PaddingValues(),
     bottomPadding: Dp = 0.dp,
+    professional: Boolean = false,
 ) {
+    val wallpaperBitmap = LocalMinimalWallpaperBitmap.current
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -490,34 +618,93 @@ private fun DmesgLinesListMaterial(
                 modifier = Modifier.padding(vertical = 4.dp),
             )
         }
-        itemsIndexed(lines) { _, line ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("dmesg", line))
-                    Toast.makeText(context, context.getString(R.string.copy_success), Toast.LENGTH_SHORT).show()
-                },
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright
-                )
-            ) {
-                Text(
-                    text = line,
-                    modifier = Modifier.padding(8.dp),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                )
+        itemsIndexed(lines) { _, entry ->
+            val copyLine = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("dmesg", entry.text))
+                Toast.makeText(context, context.getString(R.string.copy_success), Toast.LENGTH_SHORT).show()
+            }
+            if (professional) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (wallpaperBitmap != null) {
+                                Modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clickable { copyLine() }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(4.dp),
+                    ) {
+                        Text(
+                            text = entry.seq.toString(),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = entry.text,
+                        color = if (entry.isFailure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    onClick = copyLine,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceBright
+                    )
+                ) {
+                    Text(
+                        text = entry.text,
+                        color = if (entry.isFailure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(8.dp),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    )
+                }
             }
         }
     }
 }
 
-private fun shareDmesgLines(context: Context, scope: CoroutineScope, lines: List<String>) {
+private fun saveDmesgInternalMaterial(context: Context, scope: CoroutineScope, uiState: DmesgUiState) {
+    val snapshot = if (uiState.failureOnly) uiState.lines.filter { it.isFailure } else uiState.lines
+    if (uiState.failureOnly && snapshot.isEmpty()) {
+        Toast.makeText(context, context.getString(R.string.dmesg_no_failures), Toast.LENGTH_SHORT).show()
+        return
+    }
     scope.launch {
-        val uri = exportDmesgToFile(context, lines) ?: return@launch
+        val saved = withContext(Dispatchers.IO) {
+            saveDmesgToDownloads(context, snapshot, uiState.failureOnly)
+        }
+        Toast.makeText(
+            context,
+            context.getString(if (saved != null) R.string.dmesg_saved else R.string.dmesg_save_failed),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+}
+
+private fun shareDmesgLines(context: Context, scope: CoroutineScope, lines: List<DmesgEntry>) {
+    scope.launch {
+        val uri = exportDmesgToFile(context, lines.map { it.text }) ?: return@launch
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             putExtra(Intent.EXTRA_STREAM, uri)
             setDataAndType(uri, "text/plain")

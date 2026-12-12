@@ -598,6 +598,12 @@
     <string name="dmesg_search">Cari dmesg…</string>
     <string name="dmesg_sort_asc">Menaik</string>
     <string name="dmesg_sort_desc">Menurun</string>
+    <string name="dmesg_failure_only">Hanya kegagalan</string>
+    <string name="dmesg_professional">Tampilan profesional</string>
+    <string name="dmesg_save_internal">Simpan ke penyimpanan internal</string>
+    <string name="dmesg_saved">Tersimpan ke Download</string>
+    <string name="dmesg_save_failed">Gagal menyimpan dmesg</string>
+    <string name="dmesg_no_failures">Tidak ada log kegagalan</string>
     <string name="share">Bagikan</string>
     <string name="backup_profiles">Cadangkan profil aplikasi</string>
     <string name="restore_profiles">Pulihkan profil aplikasi</string>
