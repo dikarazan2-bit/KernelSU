@@ -3,20 +3,20 @@ package me.weishu.kernelsu
 import android.content.ComponentName
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import com.topjohnwu.superuser.ShellUtils
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import android.widget.Toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import me.weishu.kernelsu.ui.util.TuningSignal
-import me.weishu.kernelsu.ui.util.execKsudCommand
-import me.weishu.kernelsu.ui.util.getRootShell
+import me.weishu.kernelsu.ui.viewmodel.bypassIntent
+import me.weishu.kernelsu.ui.viewmodel.tuningCommand
+import me.weishu.kernelsu.ui.viewmodel.tuningMutex
+import me.weishu.kernelsu.ui.viewmodel.tuningStatus
 
 class BypassChargingTileService : TileService() {
-
-    private val scope = CoroutineScope(Dispatchers.IO)
-    private var busy = false
+    private val scope = MainScope()
 
     override fun onTileAdded() {
         super.onTileAdded()
@@ -25,60 +25,46 @@ class BypassChargingTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        if (!busy) updateTileState()
+        updateTileState(toggle = false)
     }
 
     override fun onClick() {
         super.onClick()
-        if (busy) return
+        updateTileState(toggle = true)
+    }
 
-        val currentState = qsTile?.state ?: Tile.STATE_INACTIVE
-        val newState = if (currentState == Tile.STATE_ACTIVE) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
-        val enabling = newState == Tile.STATE_ACTIVE
-
-        busy = true
-        // Optimistically update
-        qsTile?.state = newState
-        qsTile?.updateTile()
-
-        scope.launch {
-            val bypassValue = if (enabling) "1" else "0"
-            val result = runCatching { execKsudCommand("tuning bypass $bypassValue") }.getOrNull()
-
-            if (result == null || !result.isSuccess) {
-                withContext(Dispatchers.Main) {
-                    busy = false
-                    qsTile?.state = currentState
-                    qsTile?.updateTile()
-                }
-                return@launch
-            }
-
-            // Notify KTune that the state changed
-            TuningSignal.notifyChanged()
-
-            withContext(Dispatchers.Main) {
-                busy = false
-                qsTile?.state = newState
-                qsTile?.updateTile()
-            }
+    private suspend fun readState(): Int {
+        val status = tuningStatus()
+        if (status["bypass_supported"] != "1") return Tile.STATE_UNAVAILABLE
+        return when (status.bypassIntent()) {
+            true -> Tile.STATE_ACTIVE
+            false -> Tile.STATE_INACTIVE
+            null -> Tile.STATE_UNAVAILABLE
         }
     }
 
-    private fun updateTileState() {
+    private fun updateTileState(toggle: Boolean) {
         scope.launch {
-            // Read the file directly instead of calling 'ksud tuning status'
-            val isActive = runCatching {
-                val bat = ShellUtils.fastCmd(getRootShell(true), "cat /sys/class/power_supply/battery/input_suspend").trim()
-                val bms = ShellUtils.fastCmd(getRootShell(true), "cat /sys/class/power_supply/bms/input_suspend").trim()
-                val valStr = if (bat.isNotEmpty()) bat else bms
-                valStr == "1"
-            }.getOrDefault(false)
-
-            withContext(Dispatchers.Main) {
-                if (busy) return@withContext
-                qsTile?.state = if (isActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-                qsTile?.updateTile()
+            tuningMutex.withLock {
+                var state = Tile.STATE_UNAVAILABLE
+                try {
+                    state = readState()
+                    if (toggle && state != Tile.STATE_UNAVAILABLE) {
+                        val value = if (state == Tile.STATE_ACTIVE) 0 else 1
+                        tuningCommand("bypass $value")
+                        TuningSignal.notifyChanged()
+                        state = Tile.STATE_UNAVAILABLE
+                        state = readState()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (toggle) Toast.makeText(this@BypassChargingTileService, e.message, Toast.LENGTH_LONG).show()
+                }
+                qsTile?.let {
+                    it.state = state
+                    it.updateTile()
+                }
             }
         }
     }

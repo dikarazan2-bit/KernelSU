@@ -16,7 +16,10 @@ data class SchedulerState(
     val boostHrBig: Int = 0,
     val boostHrPrimeSupported: Boolean = false,
     val boostHrPrime: Int = 0,
-)
+) {
+    val supported get() = skipHeadroomSupported || peltMultiplierSupported || hrScalingSupported ||
+        boostHrLpSupported || boostHrBigSupported || boostHrPrimeSupported
+}
 
 @Immutable
 data class CgroupState(
@@ -27,20 +30,26 @@ data class CgroupState(
     val uclampMax: Int = 100,
     val sharesSupported: Boolean = false,
     val shares: Int = 1024,
-)
+) {
+    val minRange get() = 0..(if (uclampMaxSupported) uclampMax else 100)
+    val maxRange get() = (if (uclampMinSupported) uclampMin else 0)..100
+}
 
 @Immutable
 data class NetworkState(
-    val supported: Boolean = false,
     val tcpAvailable: List<String> = emptyList(),
     val tcpCurrent: String = "",
-    val qdiscCurrent: String = ""
-)
+    val qdiscCurrent: String = "",
+) {
+    val tcpSupported get() = tcpCurrent.isNotBlank() && tcpAvailable.isNotEmpty()
+    val qdiscSupported get() = qdiscCurrent.isNotBlank()
+    val supported get() = tcpSupported || qdiscSupported
+    val qdiscs get() = listOf("fq_codel", "cake", qdiscCurrent).filter { it.isNotBlank() }.distinct()
+}
 
 @Immutable
 data class MemoryState(
-    val supported: Boolean = false,
-    // Swappiness — always exists, just track RO state
+    val swappinessSupported: Boolean = false,
     val swappinessRo: Boolean = false,
     val swappiness: Int = 60,
     // VFS
@@ -53,17 +62,25 @@ data class MemoryState(
     val mglruSupported: Boolean = false,
     val mglruRaw: String = "0x0000",
     val mglruEnabled: Boolean = false,
+    val mglruTtlSupported: Boolean = false,
     val mglruTtl: Int = 1000,
-)
+) {
+    val supported get() = swappinessSupported || vfsSupported || kcompressdSupported || mglruSupported || mglruTtlSupported
+}
 
 @Immutable
 data class ZramState(
     val supported: Boolean = false,
     val disksize: Long = 0L,
+    val sizeGb: Long = 0L,
     val compCurrent: String = "",
     val compAvailable: List<String> = emptyList(),
     val swapActive: Boolean = false,
-)
+) {
+    val status get() = if (swapActive) "Active (${disksize shr 20} MiB)" else "Inactive"
+    val sizes get() = if (swapActive) listOf(0L, 2L, 3L, 4L, 6L, 8L) else listOf(0L, sizeGb).distinct()
+    val sizeLabels get() = sizes.map { if (it == 0L) "Auto (init default)" else "$it GB" }
+}
 
 @Immutable
 data class ThermalAppMapping(

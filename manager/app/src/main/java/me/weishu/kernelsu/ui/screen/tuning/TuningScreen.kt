@@ -1,8 +1,10 @@
 package me.weishu.kernelsu.ui.screen.tuning
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +18,14 @@ import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.viewmodel.TuningViewModel
 
 @Composable
+internal fun TuningError(message: String?) {
+    val context = LocalContext.current
+    LaunchedEffect(message) {
+        if (message != null) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+}
+
+@Composable
 fun TuningScreen(
     isRootTab: Boolean = false,
     bottomInnerPadding: Dp = 0.dp,
@@ -23,6 +33,7 @@ fun TuningScreen(
     val navigator = LocalNavigator.current
     val viewModel = viewModel<TuningViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    TuningError(uiState.errorMessage)
 
     LaunchedEffect(Unit) {
         viewModel.refresh()

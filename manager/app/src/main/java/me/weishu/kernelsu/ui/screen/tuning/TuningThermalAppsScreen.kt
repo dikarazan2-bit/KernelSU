@@ -83,6 +83,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 fun TuningThermalAppsScreen() {
     val viewModel = viewModel<TuningViewModel>()
     val tuningState by viewModel.uiState.collectAsStateWithLifecycle()
+    TuningError(tuningState.errorMessage)
 
     var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }

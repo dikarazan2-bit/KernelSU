@@ -51,7 +51,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +86,6 @@ import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.viewmodel.TuningUiState
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -189,14 +187,14 @@ fun TuningScreenMaterial(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                 ) {
                     item {
-                        val thermalName = state.profiles.firstOrNull { it.index == state.thermalIndex }?.name
+                        val thermalName = state.profiles.firstOrNull { it.index == state.thermalCurrent }?.name
                         val summary = when {
                             !state.thermalSupported -> stringResource(R.string.tuning_unsupported)
                             state.profiles.isEmpty() -> stringResource(R.string.tuning_profiles_unavailable)
                             thermalName == null -> stringResource(R.string.tuning_profiles_unavailable)
                             else -> stringResource(
                                 R.string.tuning_thermal_current,
-                                "${state.thermalIndex} ($thermalName)",
+                                "${state.thermalCurrent} ($thermalName)",
                             )
                         }
                         SegmentedDropdownItem(
@@ -301,6 +299,7 @@ fun TuningScreenMaterial(
                         val summary = when {
                             !state.bypassSupported -> stringResource(R.string.tuning_unsupported)
                             state.bypassEnabled -> stringResource(R.string.tuning_bypass_on)
+                            state.bypassCurrent -> stringResource(R.string.tuning_input_suspended)
                             else -> stringResource(R.string.tuning_bypass_off)
                         }
                         SegmentedSwitchItem(
@@ -332,23 +331,24 @@ fun TuningScreenMaterial(
                     SegmentedColumn(
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                     ) {
-                        // Swappiness — always exists, just might be RO
-                        item {
-                            SegmentedItemContainer {
-                                IntInputItem(
-                                    title = "Swappiness",
-                                    value = state.memory.swappiness,
-                                    range = 0..100,
-                                    enabled = !state.memory.swappinessRo,
-                                    icon = Icons.Filled.Memory,
-                                    onValueChange = actions.onSetSwappiness,
-                                )
-                            }
-                        }
-                        if (state.memory.swappinessRo) {
+                        if (state.memory.swappinessSupported) {
                             item {
                                 SegmentedItemContainer {
-                                    TuningNotice("Read-only in this kernel.")
+                                    IntInputItem(
+                                        title = "Swappiness",
+                                        value = state.memory.swappiness,
+                                        range = 0..100,
+                                        enabled = !state.memory.swappinessRo,
+                                        icon = Icons.Filled.Memory,
+                                        onValueChange = actions.onSetSwappiness,
+                                    )
+                                }
+                            }
+                            if (state.memory.swappinessRo) {
+                                item {
+                                    SegmentedItemContainer {
+                                        TuningNotice("Read-only in this kernel.")
+                                    }
                                 }
                             }
                         }
@@ -406,23 +406,24 @@ fun TuningScreenMaterial(
                                     onCheckedChange = actions.onSetMglru,
                                 )
                             }
-                            if (state.memory.mglruEnabled) {
-                                item {
-                                    SegmentedItemContainer {
-                                        IntInputItem(
-                                            title = "MGLRU min_ttl_ms",
-                                            value = state.memory.mglruTtl,
-                                            range = 0..10000,
-                                            icon = Icons.Filled.Memory,
-                                            onValueChange = actions.onSetMglruTtl,
-                                        )
-                                    }
-                                }
-                            }
                         } else {
                             item {
                                 SegmentedItemContainer {
                                     TuningNotice("MGLRU is not supported in this kernel.")
+                                }
+                            }
+                        }
+
+                        if (state.memory.mglruTtlSupported && (!state.memory.mglruSupported || state.memory.mglruEnabled)) {
+                            item {
+                                SegmentedItemContainer {
+                                    IntInputItem(
+                                        title = "MGLRU min_ttl_ms",
+                                        value = state.memory.mglruTtl,
+                                        range = 0..10000,
+                                        icon = Icons.Filled.Memory,
+                                        onValueChange = actions.onSetMglruTtl,
+                                    )
                                 }
                             }
                         }
@@ -449,7 +450,7 @@ fun TuningScreenMaterial(
                                 TuningValueRow(
                                     icon = Icons.Filled.Storage,
                                     title = "State",
-                                    value = if (state.zram.swapActive) "Active" else "Inactive",
+                                    value = state.zram.status,
                                     valueColor = if (state.zram.swapActive)
                                         MaterialTheme.colorScheme.primary
                                     else
@@ -460,9 +461,9 @@ fun TuningScreenMaterial(
 
                         // Size dropdown
                         item {
-                            val currentGb = (state.zram.disksize / (1024L * 1024L * 1024L)).coerceAtLeast(0L)
-                            val sizes = listOf(0L, 2L, 3L, 4L, 6L, 8L)
-                            val labels = listOf("Auto (init default)", "2 GB", "3 GB", "4 GB", "6 GB", "8 GB")
+                            val currentGb = state.zram.sizeGb
+                            val sizes = state.zram.sizes
+                            val labels = state.zram.sizeLabels
                             val selectedIdx = sizes.indexOf(currentGb).takeIf { it >= 0 } ?: 0
 
                             SegmentedDropdownItem(
@@ -470,7 +471,7 @@ fun TuningScreenMaterial(
                                 title = "Size",
                                 summary = if (currentGb == 0L) stringResource(R.string.tuning_current_auto) else stringResource(R.string.tuning_thermal_current, "${currentGb} GB"),
                                 items = labels,
-                                enabled = true,
+                                enabled = sizes.size > 1 && !state.isApplying,
                                 selectedIndex = selectedIdx,
                                 onItemSelected = { pos ->
                                     sizes.getOrNull(pos)?.let { actions.onSetZramSize(it) }
@@ -486,7 +487,7 @@ fun TuningScreenMaterial(
                                 title = "Compression Algorithm",
                                 summary = stringResource(R.string.tuning_thermal_current, state.zram.compCurrent.ifEmpty { "—" }),
                                 items = algos,
-                                enabled = algos.isNotEmpty(),
+                                enabled = state.zram.swapActive && algos.isNotEmpty() && !state.isApplying,
                                 selectedIndex = algos.indexOf(state.zram.compCurrent).coerceAtLeast(0),
                                 onItemSelected = { pos ->
                                     algos.getOrNull(pos)?.let { actions.onSetZramAlgorithm(it) }
@@ -498,7 +499,7 @@ fun TuningScreenMaterial(
             }
 
             // ---- SCHEDULERS ----
-            if (state.scheduler.skipHeadroomSupported || state.scheduler.peltMultiplierSupported || state.cgroups.isNotEmpty()) {
+            if (state.scheduler.supported || state.cgroups.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.tuning_section_schedulers)) }
 
                 // FakeDreamers
@@ -538,62 +539,63 @@ fun TuningScreenMaterial(
                                     onCheckedChange = actions.onSetSkipHeadroom,
                                 )
                             }
-                            if (state.scheduler.skipHeadroom == 0) {
-                                if (state.scheduler.hrScalingSupported) {
+                        }
+                        if (!state.scheduler.skipHeadroomSupported || state.scheduler.skipHeadroom == 0) {
+                            if (state.scheduler.hrScalingSupported) {
+                                item {
+                                    SegmentedSwitchItem(
+                                        icon = Icons.Filled.TrendingUp,
+                                        title = stringResource(R.string.tuning_sched_hr_scaling),
+                                        summary = if (state.scheduler.hrScaling != 0) "On" else "Off",
+                                        checked = state.scheduler.hrScaling != 0,
+                                        enabled = true,
+                                        onCheckedChange = actions.onSetHrScaling,
+                                    )
+                                }
+                            }
+                            if (!state.scheduler.hrScalingSupported || state.scheduler.hrScaling != 0) {
+                                if (state.scheduler.boostHrLpSupported) {
                                     item {
-                                        SegmentedSwitchItem(
-                                            icon = Icons.Filled.TrendingUp,
-                                            title = stringResource(R.string.tuning_sched_hr_scaling),
-                                            summary = if (state.scheduler.hrScaling != 0) "On" else "Off",
-                                            checked = state.scheduler.hrScaling != 0,
-                                            enabled = true,
-                                            onCheckedChange = actions.onSetHrScaling,
-                                        )
+                                        SegmentedItemContainer {
+                                            IntSliderItem(
+                                                icon = Icons.Filled.TrendingUp,
+                                                title = stringResource(R.string.tuning_sched_boost_lp),
+                                                value = state.scheduler.boostHrLp,
+                                                range = -50..100,
+                                                onValueChange = actions.onSetBoostHrLp,
+                                            )
+                                        }
                                     }
-                                    if (state.scheduler.hrScaling != 0) {
-                                        if (state.scheduler.boostHrLpSupported) {
-                                            item {
-                                                SegmentedItemContainer {
-                                                    IntSliderItem(
-                                                        icon = Icons.Filled.TrendingUp,
-                                                        title = stringResource(R.string.tuning_sched_boost_lp),
-                                                        value = state.scheduler.boostHrLp,
-                                                        range = -50..100,
-                                                        onValueChange = actions.onSetBoostHrLp,
-                                                    )
-                                                }
-                                            }
+                                }
+                                if (state.scheduler.boostHrBigSupported) {
+                                    item {
+                                        SegmentedItemContainer {
+                                            IntSliderItem(
+                                                icon = Icons.Filled.TrendingUp,
+                                                title = stringResource(R.string.tuning_sched_boost_big),
+                                                value = state.scheduler.boostHrBig,
+                                                range = -50..100,
+                                                onValueChange = actions.onSetBoostHrBig,
+                                            )
                                         }
-                                        if (state.scheduler.boostHrBigSupported) {
-                                            item {
-                                                SegmentedItemContainer {
-                                                    IntSliderItem(
-                                                        icon = Icons.Filled.TrendingUp,
-                                                        title = stringResource(R.string.tuning_sched_boost_big),
-                                                        value = state.scheduler.boostHrBig,
-                                                        range = -50..100,
-                                                        onValueChange = actions.onSetBoostHrBig,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        if (state.scheduler.boostHrPrimeSupported) {
-                                            item {
-                                                SegmentedItemContainer {
-                                                    IntSliderItem(
-                                                        icon = Icons.Filled.TrendingUp,
-                                                        title = stringResource(R.string.tuning_sched_boost_prime),
-                                                        value = state.scheduler.boostHrPrime,
-                                                        range = -50..30,
-                                                        onValueChange = actions.onSetBoostHrPrime,
-                                                    )
-                                                }
-                                            }
+                                    }
+                                }
+                                if (state.scheduler.boostHrPrimeSupported) {
+                                    item {
+                                        SegmentedItemContainer {
+                                            IntSliderItem(
+                                                icon = Icons.Filled.TrendingUp,
+                                                title = stringResource(R.string.tuning_sched_boost_prime),
+                                                value = state.scheduler.boostHrPrime,
+                                                range = -50..30,
+                                                onValueChange = actions.onSetBoostHrPrime,
+                                            )
                                         }
                                     }
                                 }
                             }
-                        } else if (!state.scheduler.peltMultiplierSupported) {
+                        }
+                        if (!state.scheduler.supported) {
                             item {
                                 Text(
                                     "Not Supported, this is not a FakeDreamer Kernel.",
@@ -624,22 +626,24 @@ fun TuningScreenMaterial(
                                 )
 
                                 // UClamp Min & Max
-                                if (cg.uclampMinSupported && cg.uclampMaxSupported) {
+                                if (cg.uclampMinSupported) {
                                     IntInputItem(
                                         title = stringResource(R.string.tuning_sched_uclamp_min),
                                         value = cg.uclampMin,
-                                        range = 0..100,
+                                        range = cg.minRange,
                                         icon = Icons.Filled.Speed,
                                         onValueChange = { actions.onSetCgroupUclampMin(cg.name, it) },
                                     )
+                                }
+                                if (cg.uclampMaxSupported) {
                                     IntInputItem(
                                         title = stringResource(R.string.tuning_sched_uclamp_max),
                                         value = cg.uclampMax,
-                                        range = 0..100,
+                                        range = cg.maxRange,
                                         icon = Icons.Filled.Speed,
                                         onValueChange = { actions.onSetCgroupUclampMax(cg.name, it) },
                                     )
-                                } else {
+                                } else if (!cg.uclampMinSupported) {
                                     Text(
                                         "UClamp is not supported in this kernel.",
                                         color = MaterialTheme.colorScheme.error,
@@ -679,32 +683,36 @@ fun TuningScreenMaterial(
                     SegmentedColumn(
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                     ) {
-                        item {
-                            SegmentedDropdownItem(
-                                icon = Icons.Filled.NetworkCheck,
-                                title = "TCP Cong. Alg.",
-                                summary = stringResource(R.string.tuning_thermal_current, state.network.tcpCurrent),
-                                items = state.network.tcpAvailable,
-                                enabled = state.network.tcpAvailable.isNotEmpty(),
-                                selectedIndex = state.network.tcpAvailable.indexOf(state.network.tcpCurrent).coerceAtLeast(0),
-                                onItemSelected = { pos -> 
-                                    state.network.tcpAvailable.getOrNull(pos)?.let { actions.onSetTcpCongestion(it) }
-                                },
-                            )
+                        if (state.network.tcpSupported) {
+                            item {
+                                SegmentedDropdownItem(
+                                    icon = Icons.Filled.NetworkCheck,
+                                    title = "TCP Cong. Alg.",
+                                    summary = stringResource(R.string.tuning_thermal_current, state.network.tcpCurrent),
+                                    items = state.network.tcpAvailable,
+                                    enabled = state.network.tcpAvailable.isNotEmpty(),
+                                    selectedIndex = state.network.tcpAvailable.indexOf(state.network.tcpCurrent).coerceAtLeast(0),
+                                    onItemSelected = { pos ->
+                                        state.network.tcpAvailable.getOrNull(pos)?.let { actions.onSetTcpCongestion(it) }
+                                    },
+                                )
+                            }
                         }
-                        item {
-                            val qdiscs = listOf("fq_codel", "cake")
-                            SegmentedDropdownItem(
-                                icon = Icons.Filled.Router,
-                                title = "Queueing Discipline",
-                                summary = stringResource(R.string.tuning_thermal_current, state.network.qdiscCurrent),
-                                items = qdiscs,
-                                enabled = true,
-                                selectedIndex = qdiscs.indexOf(state.network.qdiscCurrent).coerceAtLeast(0),
-                                onItemSelected = { pos -> 
-                                    qdiscs.getOrNull(pos)?.let { actions.onSetQdisc(it) }
-                                },
-                            )
+                        if (state.network.qdiscSupported) {
+                            item {
+                                val qdiscs = state.network.qdiscs
+                                SegmentedDropdownItem(
+                                    icon = Icons.Filled.Router,
+                                    title = "Queueing Discipline",
+                                    summary = stringResource(R.string.tuning_thermal_current, state.network.qdiscCurrent),
+                                    items = qdiscs,
+                                    enabled = true,
+                                    selectedIndex = qdiscs.indexOf(state.network.qdiscCurrent).coerceAtLeast(0),
+                                    onItemSelected = { pos ->
+                                        qdiscs.getOrNull(pos)?.let { actions.onSetQdisc(it) }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -812,36 +820,13 @@ private fun PeltMultiplierSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    var locked by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<Boolean?>(null) }
-
-    LaunchedEffect(locked) {
-        if (locked) {
-            delay(2000)
-            locked = false
-            pending = null
-        }
-    }
-
-    val displayChecked = pending ?: checked
-    val summary = when {
-        locked && displayChecked -> stringResource(R.string.tuning_sched_pelt_enabling)
-        locked -> stringResource(R.string.tuning_sched_pelt_disabling)
-        displayChecked -> "On"
-        else -> "Off"
-    }
-
     SegmentedSwitchItem(
         icon = Icons.Filled.Bolt,
         title = stringResource(R.string.tuning_sched_pelt_multiplier),
-        summary = summary,
-        checked = displayChecked,
-        enabled = !locked,
-        onCheckedChange = { value ->
-            pending = value
-            locked = true
-            onCheckedChange(value)
-        },
+        summary = if (checked) "On" else "Off",
+        checked = checked,
+        enabled = true,
+        onCheckedChange = onCheckedChange,
     )
 }
 
@@ -937,7 +922,10 @@ private fun IntSliderItem(
         Slider(
             value = dragValue,
             onValueChange = { dragValue = it },
-            onValueChangeFinished = { onValueChange(dragValue.roundToInt()) },
+            onValueChangeFinished = {
+                onValueChange(dragValue.roundToInt())
+                dragValue = value.toFloat()
+            },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = ((range.last - range.first) / step).coerceAtLeast(0) - 1,
             enabled = enabled,
@@ -954,13 +942,13 @@ private fun IntInputItem(
     icon: ImageVector? = null,
     onValueChange: (Int) -> Unit,
 ) {
-    var text by remember(value) { mutableStateOf(value.toString()) }
+    var text by remember(value, range) { mutableStateOf(value.toString()) }
 
     fun commit() {
         if (!enabled) return
         val parsed = text.toIntOrNull() ?: value
         val clamped = parsed.coerceIn(range.first, range.last)
-        text = clamped.toString()
+        text = value.toString()
         if (clamped != value) onValueChange(clamped)
     }
 
@@ -995,7 +983,7 @@ private fun IntInputItem(
         BasicTextField(
             value = text,
             onValueChange = { new ->
-                if (enabled && new.length <= 4 && new.all { it.isDigit() }) text = new
+                if (enabled && new.length <= 5 && new.all { it.isDigit() }) text = new
             },
             singleLine = true,
             enabled = enabled,

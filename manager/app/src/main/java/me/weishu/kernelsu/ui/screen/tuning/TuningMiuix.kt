@@ -45,7 +45,6 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material3.Button
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +72,6 @@ import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.viewmodel.TuningUiState
-import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -199,14 +197,14 @@ fun TuningScreenMiuix(
                             .padding(top = 12.dp)
                             .fillMaxWidth(),
                     ) {
-                        val thermalName = state.profiles.firstOrNull { it.index == state.thermalIndex }?.name
+                        val thermalName = state.profiles.firstOrNull { it.index == state.thermalCurrent }?.name
                         val summary = when {
                             !state.thermalSupported -> stringResource(R.string.tuning_unsupported)
                             state.profiles.isEmpty() -> stringResource(R.string.tuning_profiles_unavailable)
                             thermalName == null -> stringResource(R.string.tuning_profiles_unavailable)
                             else -> stringResource(
                                 R.string.tuning_thermal_current,
-                                "${state.thermalIndex} ($thermalName)",
+                                "${state.thermalCurrent} ($thermalName)",
                             )
                         }
                         if (state.profiles.isNotEmpty()) {
@@ -321,6 +319,7 @@ fun TuningScreenMiuix(
                         val bypassSummary = when {
                             !state.bypassSupported -> stringResource(R.string.tuning_unsupported)
                             state.bypassEnabled -> stringResource(R.string.tuning_bypass_on)
+                            state.bypassCurrent -> stringResource(R.string.tuning_input_suspended)
                             else -> stringResource(R.string.tuning_bypass_off)
                         }
                         SwitchPreference(
@@ -353,22 +352,23 @@ fun TuningScreenMiuix(
                                 .fillMaxWidth(),
                         ) {
                             Column {
-                                // Swappiness — always exists, just might be RO
-                                IntInputMiuix(
-                                    title = "Swappiness",
-                                    value = state.memory.swappiness,
-                                    range = 0..100,
-                                    enabled = !state.memory.swappinessRo,
-                                    icon = Icons.Rounded.Memory,
-                                    onValueChange = actions.onSetSwappiness,
-                                )
-                                if (state.memory.swappinessRo) {
-                                    Text(
-                                        "Read-only in this kernel.",
-                                        color = colorScheme.error,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                if (state.memory.swappinessSupported) {
+                                    IntInputMiuix(
+                                        title = "Swappiness",
+                                        value = state.memory.swappiness,
+                                        range = 0..100,
+                                        enabled = !state.memory.swappinessRo,
+                                        icon = Icons.Rounded.Memory,
+                                        onValueChange = actions.onSetSwappiness,
                                     )
+                                    if (state.memory.swappinessRo) {
+                                        Text(
+                                            "Read-only in this kernel.",
+                                            color = colorScheme.error,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
 
                                 // VFS Cache Pressure
@@ -415,21 +415,22 @@ fun TuningScreenMiuix(
                                         checked = state.memory.mglruEnabled,
                                         onCheckedChange = actions.onSetMglru,
                                     )
-                                    if (state.memory.mglruEnabled) {
-                                        IntInputMiuix(
-                                            title = "MGLRU min_ttl_ms",
-                                            value = state.memory.mglruTtl,
-                                            range = 0..10000,
-                                            icon = Icons.Rounded.Memory,
-                                            onValueChange = actions.onSetMglruTtl,
-                                        )
-                                    }
                                 } else {
                                     Text(
                                         "MGLRU is not supported in this kernel.",
                                         color = colorScheme.error,
                                         fontSize = 12.sp,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    )
+                                }
+
+                                if (state.memory.mglruTtlSupported && (!state.memory.mglruSupported || state.memory.mglruEnabled)) {
+                                    IntInputMiuix(
+                                        title = "MGLRU min_ttl_ms",
+                                        value = state.memory.mglruTtl,
+                                        range = 0..10000,
+                                        icon = Icons.Rounded.Memory,
+                                        onValueChange = actions.onSetMglruTtl,
                                     )
                                 }
 
@@ -467,7 +468,7 @@ fun TuningScreenMiuix(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    if (state.zram.swapActive) "Active" else "Inactive",
+                                    state.zram.status,
                                     fontSize = 16.sp,
                                     color = if (state.zram.swapActive) colorScheme.primary
                                             else colorScheme.error,
@@ -475,13 +476,9 @@ fun TuningScreenMiuix(
                             }
 
                             // Size dropdown
-                            val currentGb = (state.zram.disksize / (1024L * 1024L * 1024L)).coerceAtLeast(0L)
-
-                            // Added 0L for Auto
-                            val sizes = listOf(0L, 2L, 3L, 4L, 6L, 8L)
-                            val labels = listOf("Auto (init default)", "2 GB", "3 GB", "4 GB", "6 GB", "8 GB")
-
-                            // If the current size isn't in the list, default to index 0 (Auto)
+                            val currentGb = state.zram.sizeGb
+                            val sizes = state.zram.sizes
+                            val labels = state.zram.sizeLabels
                             val selectedIdx = sizes.indexOf(currentGb).takeIf { it >= 0 } ?: 0
 
                             OverlayDropdownPreference(
@@ -496,7 +493,7 @@ fun TuningScreenMiuix(
                                         tint = colorScheme.onBackground,
                                     )
                                 },
-                                enabled = true,
+                                enabled = sizes.size > 1 && !state.isApplying,
                                 selectedIndex = selectedIdx,
                                 onSelectedIndexChange = { pos ->
                                     sizes.getOrNull(pos)?.let { actions.onSetZramSize(it) }
@@ -517,7 +514,7 @@ fun TuningScreenMiuix(
                                         tint = colorScheme.onBackground,
                                     )
                                 },
-                                enabled = algos.isNotEmpty(),
+                                enabled = state.zram.swapActive && algos.isNotEmpty() && !state.isApplying,
                                 selectedIndex = algos.indexOf(state.zram.compCurrent).coerceAtLeast(0),
                                 onSelectedIndexChange = { pos ->
                                     algos.getOrNull(pos)?.let { actions.onSetZramAlgorithm(it) }
@@ -528,7 +525,7 @@ fun TuningScreenMiuix(
                 }
 
                 // ---- SCHEDULERS ----
-                if (state.scheduler.skipHeadroomSupported || state.scheduler.peltMultiplierSupported || state.cgroups.isNotEmpty()) {
+                if (state.scheduler.supported || state.cgroups.isNotEmpty()) {
                     item { SectionHeaderMiuix(stringResource(R.string.tuning_section_schedulers)) }
 
                     // FakeDreamers
@@ -563,44 +560,45 @@ fun TuningScreenMiuix(
                                     checked = state.scheduler.skipHeadroom == 0,
                                     onCheckedChange = actions.onSetSkipHeadroom,
                                 )
-                                if (state.scheduler.skipHeadroom == 0) {
-                                    if (state.scheduler.hrScalingSupported) {
-                                        SwitchPreference(
-                                            title = stringResource(R.string.tuning_sched_hr_scaling),
-                                            summary = if (state.scheduler.hrScaling != 0) "On" else "Off",
-                                            enabled = true,
-                                            checked = state.scheduler.hrScaling != 0,
-                                            onCheckedChange = actions.onSetHrScaling,
+                            }
+                            if (!state.scheduler.skipHeadroomSupported || state.scheduler.skipHeadroom == 0) {
+                                if (state.scheduler.hrScalingSupported) {
+                                    SwitchPreference(
+                                        title = stringResource(R.string.tuning_sched_hr_scaling),
+                                        summary = if (state.scheduler.hrScaling != 0) "On" else "Off",
+                                        enabled = true,
+                                        checked = state.scheduler.hrScaling != 0,
+                                        onCheckedChange = actions.onSetHrScaling,
+                                    )
+                                }
+                                if (!state.scheduler.hrScalingSupported || state.scheduler.hrScaling != 0) {
+                                    if (state.scheduler.boostHrLpSupported) {
+                                        IntSliderMiuix(
+                                            title = stringResource(R.string.tuning_sched_boost_lp),
+                                            value = state.scheduler.boostHrLp,
+                                            range = -50..100,
+                                            onValueChange = actions.onSetBoostHrLp,
                                         )
-                                        if (state.scheduler.hrScaling != 0) {
-                                            if (state.scheduler.boostHrLpSupported) {
-                                                IntSliderMiuix(
-                                                    title = stringResource(R.string.tuning_sched_boost_lp),
-                                                    value = state.scheduler.boostHrLp,
-                                                    range = -50..100,
-                                                    onValueChange = actions.onSetBoostHrLp,
-                                                )
-                                            }
-                                            if (state.scheduler.boostHrBigSupported) {
-                                                IntSliderMiuix(
-                                                    title = stringResource(R.string.tuning_sched_boost_big),
-                                                    value = state.scheduler.boostHrBig,
-                                                    range = -50..100,
-                                                    onValueChange = actions.onSetBoostHrBig,
-                                                )
-                                            }
-                                            if (state.scheduler.boostHrPrimeSupported) {
-                                                IntSliderMiuix(
-                                                    title = stringResource(R.string.tuning_sched_boost_prime),
-                                                    value = state.scheduler.boostHrPrime,
-                                                    range = -50..30,
-                                                    onValueChange = actions.onSetBoostHrPrime,
-                                                )
-                                            }
-                                        }
+                                    }
+                                    if (state.scheduler.boostHrBigSupported) {
+                                        IntSliderMiuix(
+                                            title = stringResource(R.string.tuning_sched_boost_big),
+                                            value = state.scheduler.boostHrBig,
+                                            range = -50..100,
+                                            onValueChange = actions.onSetBoostHrBig,
+                                        )
+                                    }
+                                    if (state.scheduler.boostHrPrimeSupported) {
+                                        IntSliderMiuix(
+                                            title = stringResource(R.string.tuning_sched_boost_prime),
+                                            value = state.scheduler.boostHrPrime,
+                                            range = -50..30,
+                                            onValueChange = actions.onSetBoostHrPrime,
+                                        )
                                     }
                                 }
-                            } else if (!state.scheduler.peltMultiplierSupported) {
+                            }
+                            if (!state.scheduler.supported) {
                                 Text(
                                     "Not Supported, this is not a FakeDreamer Kernel.",
                                     color = colorScheme.error,
@@ -628,22 +626,24 @@ fun TuningScreenMiuix(
                                     )
                                     
                                     // UClamp Min & Max
-                                    if (cg.uclampMinSupported && cg.uclampMaxSupported) {
+                                    if (cg.uclampMinSupported) {
                                         IntInputMiuix(
                                             title = stringResource(R.string.tuning_sched_uclamp_min),
                                             value = cg.uclampMin,
-                                            range = 0..100,
+                                            range = cg.minRange,
                                             icon = Icons.Rounded.Speed,
                                             onValueChange = { actions.onSetCgroupUclampMin(cg.name, it) },
                                         )
+                                    }
+                                    if (cg.uclampMaxSupported) {
                                         IntInputMiuix(
                                             title = stringResource(R.string.tuning_sched_uclamp_max),
                                             value = cg.uclampMax,
-                                            range = 0..100,
+                                            range = cg.maxRange,
                                             icon = Icons.Rounded.Speed,
                                             onValueChange = { actions.onSetCgroupUclampMax(cg.name, it) },
                                         )
-                                    } else {
+                                    } else if (!cg.uclampMinSupported) {
                                         Text(
                                             "UClamp is not supported in this kernel.",
                                             color = colorScheme.error,
@@ -685,44 +685,48 @@ fun TuningScreenMiuix(
                                 .padding(top = 12.dp)
                                 .fillMaxWidth(),
                         ) {
-                            OverlayDropdownPreference(
-                                title = "TCP Cong. Alg.",
-                                summary = stringResource(R.string.tuning_thermal_current, state.network.tcpCurrent),
-                                items = state.network.tcpAvailable,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.NetworkCheck,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = "TCP Congestion",
-                                        tint = colorScheme.onBackground,
-                                    )
-                                },
-                                enabled = state.network.tcpAvailable.isNotEmpty(),
-                                selectedIndex = state.network.tcpAvailable.indexOf(state.network.tcpCurrent).coerceAtLeast(0),
-                                onSelectedIndexChange = { pos ->
-                                    state.network.tcpAvailable.getOrNull(pos)?.let { actions.onSetTcpCongestion(it) }
-                                },
-                            )
+                            if (state.network.tcpSupported) {
+                                OverlayDropdownPreference(
+                                    title = "TCP Cong. Alg.",
+                                    summary = stringResource(R.string.tuning_thermal_current, state.network.tcpCurrent),
+                                    items = state.network.tcpAvailable,
+                                    startAction = {
+                                        Icon(
+                                            Icons.Rounded.NetworkCheck,
+                                            modifier = Modifier.padding(end = 6.dp),
+                                            contentDescription = "TCP Congestion",
+                                            tint = colorScheme.onBackground,
+                                        )
+                                    },
+                                    enabled = state.network.tcpAvailable.isNotEmpty(),
+                                    selectedIndex = state.network.tcpAvailable.indexOf(state.network.tcpCurrent).coerceAtLeast(0),
+                                    onSelectedIndexChange = { pos ->
+                                        state.network.tcpAvailable.getOrNull(pos)?.let { actions.onSetTcpCongestion(it) }
+                                    },
+                                )
+                            }
                             
-                            val qdiscs = listOf("fq_codel", "cake")
-                            OverlayDropdownPreference(
-                                title = "Queueing Discipline",
-                                summary = stringResource(R.string.tuning_thermal_current, state.network.qdiscCurrent),
-                                items = qdiscs,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Router,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = "QDisc",
-                                        tint = colorScheme.onBackground,
-                                    )
-                                },
-                                enabled = true,
-                                selectedIndex = qdiscs.indexOf(state.network.qdiscCurrent).coerceAtLeast(0),
-                                onSelectedIndexChange = { pos ->
-                                    qdiscs.getOrNull(pos)?.let { actions.onSetQdisc(it) }
-                                },
-                            )
+                            if (state.network.qdiscSupported) {
+                                val qdiscs = state.network.qdiscs
+                                OverlayDropdownPreference(
+                                    title = "Queueing Discipline",
+                                    summary = stringResource(R.string.tuning_thermal_current, state.network.qdiscCurrent),
+                                    items = qdiscs,
+                                    startAction = {
+                                        Icon(
+                                            Icons.Rounded.Router,
+                                            modifier = Modifier.padding(end = 6.dp),
+                                            contentDescription = "QDisc",
+                                            tint = colorScheme.onBackground,
+                                        )
+                                    },
+                                    enabled = true,
+                                    selectedIndex = qdiscs.indexOf(state.network.qdiscCurrent).coerceAtLeast(0),
+                                    onSelectedIndexChange = { pos ->
+                                        qdiscs.getOrNull(pos)?.let { actions.onSetQdisc(it) }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -857,35 +861,12 @@ private fun PeltMultiplierSwitchMiuix(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    var locked by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<Boolean?>(null) }
-
-    LaunchedEffect(locked) {
-        if (locked) {
-            delay(2000)
-            locked = false
-            pending = null
-        }
-    }
-
-    val displayChecked = pending ?: checked
-    val summary = when {
-        locked && displayChecked -> stringResource(R.string.tuning_sched_pelt_enabling)
-        locked -> stringResource(R.string.tuning_sched_pelt_disabling)
-        displayChecked -> "On"
-        else -> "Off"
-    }
-
     SwitchPreference(
         title = stringResource(R.string.tuning_sched_pelt_multiplier),
-        summary = summary,
-        enabled = !locked,
-        checked = displayChecked,
-        onCheckedChange = { value ->
-            pending = value
-            locked = true
-            onCheckedChange(value)
-        },
+        summary = if (checked) "On" else "Off",
+        enabled = true,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
     )
 }
 
@@ -921,7 +902,10 @@ private fun IntSliderMiuix(
         Slider(
             value = dragValue,
             onValueChange = { dragValue = it },
-            onValueChangeFinished = { onValueChange(dragValue.roundToInt()) },
+            onValueChangeFinished = {
+                onValueChange(dragValue.roundToInt())
+                dragValue = value.toFloat()
+            },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = ((range.last - range.first) / step).coerceAtLeast(0) - 1,
             enabled = enabled,
@@ -945,13 +929,13 @@ private fun IntInputMiuix(
     icon: ImageVector? = null,
     onValueChange: (Int) -> Unit,
 ) {
-    var text by remember(value) { mutableStateOf(value.toString()) }
+    var text by remember(value, range) { mutableStateOf(value.toString()) }
 
     fun commit() {
         if (!enabled) return
         val parsed = text.toIntOrNull() ?: value
         val clamped = parsed.coerceIn(range.first, range.last)
-        text = clamped.toString()
+        text = value.toString()
         if (clamped != value) onValueChange(clamped)
     }
 
@@ -986,7 +970,7 @@ private fun IntInputMiuix(
         BasicTextField(
             value = text,
             onValueChange = { new ->
-                if (enabled && new.length <= 4 && new.all { it.isDigit() }) text = new
+                if (enabled && new.length <= 5 && new.all { it.isDigit() }) text = new
             },
             singleLine = true,
             enabled = enabled,

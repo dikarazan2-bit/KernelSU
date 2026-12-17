@@ -333,6 +333,7 @@
     <string name="tuning_bypass_charging">Bypass charging</string>
     <string name="tuning_bypass_on">Bypass charging is enabled</string>
     <string name="tuning_bypass_off">Bypass charging is disabled</string>
+    <string name="tuning_input_suspended">Charging input is suspended outside bypass mode</string>
     <string name="tuning_charge_limit">Charge limit</string>
     <string name="tuning_charge_limit_slider">Limit charging at</string>
     <string name="tuning_charge_limit_off_summary">Charges to 100%</string>
