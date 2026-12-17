@@ -1,7 +1,10 @@
 package me.weishu.kernelsu.ui.component.material
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.MaterialTheme
@@ -12,11 +15,16 @@ import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.theme.LocalMinimalWallpaperBitmap
+import me.weishu.kernelsu.ui.theme.minimalScrimColor
 
 @Composable
 fun ExpressiveScaffold(
@@ -42,9 +50,17 @@ fun ExpressiveScaffold(
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val minimal = LocalUiMode.current == UiMode.Minimal && containerColor == Color.Transparent
     Scaffold(
         modifier = modifier,
-        topBar = topBar,
+        topBar = {
+            if (minimal) {
+                // Keep the search field and its focus when the wallpaper finishes decoding.
+                Box(minimalHeaderBackground()) { topBar() }
+            } else {
+                topBar()
+            }
+        },
         bottomBar = bottomBar,
         snackbarHost = snackbarHost,
         floatingActionButton = floatingActionButton,
@@ -52,18 +68,51 @@ fun ExpressiveScaffold(
         containerColor = containerColor,
         contentColor = contentColor,
         contentWindowInsets = contentWindowInsets,
-        content = content,
-    )
+    ) { insets ->
+        if (minimal) {
+            MinimalViewport(insets, content)
+        } else {
+            content(insets)
+        }
+    }
 }
 
-/**
- * Top app bar colours for the flat Minimal UI.
- *
- * The bar never paints a container (the page ground shows through), and when the
- * page scrolls under it the bar keeps that transparent container, so there is no
- * tonal band or elevation shift. Text and icons take their colour from the theme
- * instead of a hardcoded white, which is what makes light mode legible.
- */
+@Composable
+private fun minimalHeaderBackground(): Modifier {
+    if (LocalMinimalWallpaperBitmap.current == null) return Modifier
+    val tint = minimalScrimColor(stronger = false)
+    return remember(tint) {
+        Modifier.background(
+            Brush.verticalGradient(
+                0f to tint.copy(alpha = tint.alpha * 0.65f),
+                0.55f to tint.copy(alpha = tint.alpha * 0.42f),
+                1f to tint.copy(alpha = 0f),
+            )
+        )
+    }
+}
+
+// Lazy list contentPadding scrolls away. Reserve the measured header outside the
+// scrollable viewport instead, including the status bar and optional search row.
+@Composable
+private fun MinimalViewport(insets: PaddingValues, content: @Composable (PaddingValues) -> Unit) {
+    // Defer the collapsing bar's changing height to layout, not recomposition.
+    val header = remember(insets) {
+        object : PaddingValues by PaddingValues(0.dp) {
+            override fun calculateTopPadding() = insets.calculateTopPadding()
+        }
+    }
+    val remaining = remember(insets) {
+        object : PaddingValues by insets {
+            override fun calculateTopPadding() = 0.dp
+        }
+    }
+    Box(Modifier.padding(header).consumeWindowInsets(header).clipToBounds()) {
+        content(remaining)
+    }
+}
+
+/** Minimal keeps the page ground visible without a separate toolbar surface. */
 @Composable
 fun expressiveTopAppBarColors(
     containerColor: Color = if (LocalUiMode.current == UiMode.Minimal) {

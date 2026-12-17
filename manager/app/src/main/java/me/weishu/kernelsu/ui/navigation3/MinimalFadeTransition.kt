@@ -11,8 +11,7 @@ import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
  * opacity, so the result is a plain cross-fade.
  */
 val MinimalFadeTransition: NavTransition = navGraphicsTransition(opaqueDepth = 1f) { scope ->
-    val depth = scope.relativeDepth
-    if (depth <= 0f) {
-        alpha = (1f + depth).coerceIn(0f, 1f)
-    }
+    // Ease both ends without a second animation clock so interactive back stays reversible.
+    val progress = (1f + scope.relativeDepth).coerceIn(0f, 1f)
+    alpha = progress * progress * (3f - 2f * progress)
 }

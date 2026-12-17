@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * Brightness presets.
@@ -354,9 +355,17 @@ private fun rememberMinimalWallpaper(uriString: String): ImageBitmap? {
                 runCatching {
                     val source = ImageDecoder.createSource(context.contentResolver, Uri.parse(uriString))
                     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                        val longestEdge = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
-                        val sample = (longestEdge / 2048).coerceAtLeast(1)
-                        decoder.setTargetSampleSize(sample)
+                        // Integer sampling left photos up to 4095px at full resolution.
+                        val width = info.size.width
+                        val height = info.size.height
+                        val longestEdge = maxOf(width, height)
+                        if (longestEdge > 2048) {
+                            val scale = 2048f / longestEdge
+                            decoder.setTargetSize(
+                                (width * scale).roundToInt().coerceAtLeast(1),
+                                (height * scale).roundToInt().coerceAtLeast(1),
+                            )
+                        }
                     }.asImageBitmap()
                 }.getOrNull()
             }
