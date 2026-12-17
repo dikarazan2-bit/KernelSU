@@ -339,18 +339,19 @@ struct ChargeGate {
     input_suspend: bool,
 }
 
-fn find_charge_gate() -> Option<ChargeGate> {
+fn charge_gates() -> impl Iterator<Item = ChargeGate> {
     CHARGE_GATES
         .iter()
-        .find_map(|&(path, stop, resume, input_suspend)| {
-            let node = PathBuf::from(path);
-            node.exists().then_some(ChargeGate {
-                node,
-                stop,
-                resume,
-                input_suspend,
-            })
+        .map(|&(path, stop, resume, input_suspend)| ChargeGate {
+            node: PathBuf::from(path),
+            stop,
+            resume,
+            input_suspend,
         })
+}
+
+fn find_charge_gate() -> Option<ChargeGate> {
+    charge_gates().find(|gate| gate.node.exists())
 }
 
 fn charge_limit_enabled(config: &HashMap<String, String>) -> bool {
@@ -367,12 +368,8 @@ fn charge_limit_percent(config: &HashMap<String, String>) -> i32 {
         .clamp(CHARGE_LIMIT_MIN_PERCENT, CHARGE_LIMIT_MAX_PERCENT)
 }
 
-/// True when bypass charging currently keeps the charger suspended by itself.
-fn bypass_active(config: &HashMap<String, String>) -> bool {
-    bypass_node(config)
-        .as_deref()
-        .and_then(read_i32)
-        .is_some_and(|value| value != 0)
+fn charge_limit_active(config: &HashMap<String, String>) -> bool {
+    charge_limit_enabled(config) && charge_limit_percent(config) < CHARGE_LIMIT_MAX_PERCENT
 }
 
 fn wait_for_node(
@@ -492,7 +489,7 @@ pub fn print_status() {
     let tcp_avail = fs::read_to_string(TCP_AVAILABLE).unwrap_or_default();
     let tcp_cur = fs::read_to_string(TCP_CURRENT).unwrap_or_default().trim().to_string();
     let qdisc_cur = fs::read_to_string(QDISC_CURRENT).unwrap_or_default().trim().to_string();
-    
+
     // Comma-separated so Kotlin can split it easily
     println!("tcp_available={}", tcp_avail.trim().replace(' ', ","));
     println!("tcp_current={tcp_cur}");
@@ -657,53 +654,118 @@ impl TuningWatchLock {
     }
 }
 
-fn write_gate(gate: &ChargeGate, stop: bool) -> Result<()> {
-    let value = if stop { gate.stop } else { gate.resume };
-    write_node(&gate.node, value, false)
+// The watcher holds flock for its lifetime. Keep the exact gate in the locked
+// inode so a replacement watcher can release it, but never across boots.
+fn charge_owner() -> Option<ChargeGate> {
+    let record = read_node(Path::new(defs::TUNING_WATCH_LOCK_PATH))?;
+    let (boot, path) = record.split_once('\n')?;
+    let current = read_node(Path::new("/proc/sys/kernel/random/boot_id"))?;
+    if current.is_empty() || boot != current {
+        return None;
+    }
+    charge_gates().find(|gate| gate.node == Path::new(path))
 }
 
-/// Drive the gate to `stop` only when it is not already there.
-fn set_charging_gate(gate: &ChargeGate, stop: bool) {
-    let target = if stop { gate.stop } else { gate.resume };
-    if read_node(&gate.node).as_deref() == Some(target) {
-        return;
-    }
+fn save_charge_owner(owner: Option<&ChargeGate>) -> Result<()> {
+    let record = match owner {
+        Some(gate) => {
+            let boot = read_node(Path::new("/proc/sys/kernel/random/boot_id"))
+                .filter(|id| !id.is_empty())
+                .context("cannot read boot ID")?;
+            format!("{boot}\n{}", gate.node.display())
+        }
+        None => String::new(),
+    };
+    fs::write(defs::TUNING_WATCH_LOCK_PATH, record)?;
+    Ok(())
+}
 
-    match write_gate(gate, stop) {
-        Ok(()) => info!(
-            "charge limit: charging {} via {}",
-            if stop { "stopped" } else { "resumed" },
-            gate.node.display()
-        ),
-        Err(err) => warn!(
-            "charge limit: failed to write {}: {err:#}",
-            gate.node.display()
-        ),
+#[derive(Debug, PartialEq)]
+enum ChargeAction {
+    Suspend,
+    Release,
+    Forget,
+}
+
+fn charge_action(
+    config: &HashMap<String, String>,
+    capacity: Option<i32>,
+    owned: bool,
+    stopped: bool,
+) -> Option<ChargeAction> {
+    // A reset gate (e.g. after reconnect) no longer belongs to this watcher.
+    if owned && !stopped {
+        return Some(ChargeAction::Forget);
+    }
+    // PPS and thermal mitigation can close the same gate independently.
+    if stopped && !owned {
+        return None;
+    }
+    let capacity = capacity.filter(|value| (0..=100).contains(value))?;
+    if !charge_limit_active(config) {
+        return owned.then_some(ChargeAction::Release);
+    }
+    let limit = charge_limit_percent(config);
+    let gap = config
+        .get("charge_limit_resume_gap")
+        .and_then(|value| value.parse::<i32>().ok())
+        .unwrap_or(CHARGE_LIMIT_RESUME_GAP)
+        .clamp(1, 10);
+    if owned && capacity <= limit - gap {
+        Some(ChargeAction::Release)
+    } else if !owned && capacity >= limit {
+        Some(ChargeAction::Suspend)
+    } else {
+        None
     }
 }
 
-fn apply_charge_limit(config: &HashMap<String, String>, gate: &ChargeGate) {
-    // Never fight bypass charging: it already suspends the input path, and we
-    // must not resume it when the charge limit is turned off.
-    if gate.input_suspend && bypass_active(config) {
-        return;
-    }
-
-    if !charge_limit_enabled(config) {
-        set_charging_gate(gate, false);
-        return;
-    }
-
-    let Some(capacity) = read_i32_str(BATTERY_CAPACITY) else {
+fn apply_charge_limit(config: &HashMap<String, String>, owner: &mut Option<ChargeGate>) {
+    let candidate = if owner.is_none() && charge_limit_active(config) {
+        find_charge_gate()
+    } else {
+        None
+    };
+    let Some(gate) = owner.as_ref().or(candidate.as_ref()) else {
         return;
     };
-    let limit = charge_limit_percent(config);
-    let resume_at = (limit - CHARGE_LIMIT_RESUME_GAP).max(0);
-
-    if capacity >= limit {
-        set_charging_gate(gate, true);
-    } else if capacity <= resume_at {
-        set_charging_gate(gate, false);
+    let stopped = match read_node(&gate.node).as_deref() {
+        Some(value) if value == gate.stop => true,
+        Some(value) if value == gate.resume => false,
+        _ => return,
+    };
+    let capacity = read_i32_str(BATTERY_CAPACITY);
+    let Some(action) = charge_action(config, capacity, owner.is_some(), stopped) else {
+        return;
+    };
+    if action != ChargeAction::Forget {
+        // On the input_suspend fallback our own stop reads as active bypass.
+        // Only the saved bypass setting can distinguish it on that same node.
+        if config.get("bypass_charging").is_some_and(|v| v == "1")
+            || bypass_node(config).is_some_and(|node| {
+                !(gate.input_suspend && node == gate.node) && read_i32(&node) != Some(0)
+            })
+        {
+            return;
+        }
+        let value = if action == ChargeAction::Suspend {
+            gate.stop
+        } else {
+            gate.resume
+        };
+        // Unlike thermal profiles, shared charger controls must stay writable by the vendor.
+        if let Err(err) = fs::write(&gate.node, value) {
+            warn!("charge limit: failed to write {}: {err}", gate.node.display());
+            return;
+        }
+        info!("charge limit: {action:?} via {}", gate.node.display());
+    }
+    *owner = match action {
+        ChargeAction::Suspend => candidate,
+        ChargeAction::Release | ChargeAction::Forget => None,
+    };
+    if let Err(err) = save_charge_owner(owner.as_ref()) {
+        warn!("charge limit: failed to save ownership: {err:#}");
     }
 }
 
@@ -719,14 +781,11 @@ fn restore_global_thermal(config: &HashMap<String, String>) {
     }
 }
 
-/// Whether the charge limit needs the watcher to stay alive.
-fn charge_limit_running(config: &HashMap<String, String>) -> bool {
-    charge_limit_enabled(config) && find_charge_gate().is_some()
-}
-
-/// Whether the shared tuning daemon has anything to do.
+/// A previous watcher may still have a restriction to release after disable.
 fn tuning_watch_needed(config: &HashMap<String, String>) -> bool {
-    !parse_app_thermals(config).is_empty() || charge_limit_running(config)
+    !parse_app_thermals(config).is_empty()
+        || charge_limit_active(config)
+        || charge_owner().is_some()
 }
 
 /// Spawn the thermal / charge-limit watcher if it is not running and either a
@@ -766,6 +825,7 @@ pub fn run_tuning_watch() -> Result<()> {
     // Only restore the global profile when we previously applied an override.
     // Otherwise the vendor thermal HAL keeps control of the node.
     let mut applied_override: Option<i32> = None;
+    let mut owner = charge_owner();
     let mut tick: u32 = 0;
     let mut cached_config: Option<HashMap<String, String>> = None;
     let mut cached_mtime: Option<SystemTime> = None;
@@ -775,22 +835,23 @@ pub fn run_tuning_watch() -> Result<()> {
             .and_then(|m| m.modified())
             .ok();
         if cached_config.is_none() || mtime != cached_mtime {
+            tick = 0;
             cached_config = Some(load_config());
             cached_mtime = mtime;
         }
         let config = cached_config.as_ref().expect("config just loaded");
         let mappings = parse_app_thermals(config);
 
-        if mappings.is_empty() && !charge_limit_running(config) {
+        if tick % CHARGE_LIMIT_CHECK_TICKS == 0 {
+            apply_charge_limit(config, &mut owner);
+        }
+
+        if mappings.is_empty() && !charge_limit_active(config) && owner.is_none() {
             // Fall back to a clean state before leaving.
             if applied_override.is_some() {
                 restore_global_thermal(config);
             }
-            if let Some(gate) = find_charge_gate()
-                && !(gate.input_suspend && bypass_active(config))
-            {
-                set_charging_gate(&gate, false);
-            }
+
             info!("tuning watcher exiting (idle)");
             return Ok(());
         }
@@ -823,11 +884,6 @@ pub fn run_tuning_watch() -> Result<()> {
             }
         }
 
-        if tick % CHARGE_LIMIT_CHECK_TICKS == 0
-            && let Some(gate) = find_charge_gate()
-        {
-            apply_charge_limit(config, &gate);
-        }
 
         tick = tick.wrapping_add(1);
         thread::sleep(THERMAL_WATCH_INTERVAL);
@@ -837,16 +893,12 @@ pub fn run_tuning_watch() -> Result<()> {
 /// Set the battery percentage at which charging should stop.
 pub fn set_charge_limit(percent: i32) -> Result<()> {
     let clamped = percent.clamp(CHARGE_LIMIT_MIN_PERCENT, CHARGE_LIMIT_MAX_PERCENT);
-    let Some(gate) = find_charge_gate() else {
+    if clamped < CHARGE_LIMIT_MAX_PERCENT && find_charge_gate().is_none() {
         bail!("no charger gate node found (charging_enabled / input_suspend)");
-    };
+    }
 
     update_config(CHARGE_LIMIT_PERCENT_KEY, &clamped.to_string())?;
-    let config = load_config();
-    if charge_limit_enabled(&config) {
-        apply_charge_limit(&config, &gate);
-        ensure_tuning_watch_running()?;
-    }
+    ensure_tuning_watch_running()?;
     info!("charge limit set to {clamped}%");
     println!("ok");
     Ok(())
@@ -854,25 +906,12 @@ pub fn set_charge_limit(percent: i32) -> Result<()> {
 
 /// Enable or disable the percentage-based charge limit.
 pub fn set_charge_limit_enabled(enabled: bool) -> Result<()> {
-    let gate = find_charge_gate();
-    if enabled && gate.is_none() {
+    if enabled && find_charge_gate().is_none() {
         bail!("no charger gate node found (charging_enabled / input_suspend)");
     }
 
     update_config(CHARGE_LIMIT_ENABLED_KEY, if enabled { "1" } else { "0" })?;
-    let config = load_config();
-
-    if enabled {
-        if let Some(gate) = gate.as_ref() {
-            apply_charge_limit(&config, gate);
-        }
-        ensure_tuning_watch_running()?;
-    } else if let Some(gate) = gate.as_ref()
-        && !(gate.input_suspend && bypass_active(&config))
-    {
-        // Make sure the device is not left with charging suspended.
-        set_charging_gate(gate, false);
-    }
+    ensure_tuning_watch_running()?;
 
     info!(
         "charge limit {}",
@@ -1327,5 +1366,45 @@ pub fn apply_persisted() {
     }
     if let Some(v) = config.get("zram_algorithm") {
         let _ = set_zram_algorithm(v);
+    }
+}
+
+#[cfg(test)]
+mod charge_limit_tests {
+    use super::ChargeAction::{Forget, Release, Suspend};
+    use super::*;
+
+    #[test]
+    fn leave_external_stops_alone() {
+        let mut config = HashMap::new();
+        assert_eq!(charge_action(&config, Some(50), false, true), None);
+        config.insert(CHARGE_LIMIT_ENABLED_KEY.into(), "1".into());
+        for capacity in 0..=100 {
+            assert_eq!(charge_action(&config, Some(capacity), false, true), None);
+        }
+        assert_eq!(charge_action(&config, Some(50), true, false), Some(Forget));
+    }
+
+    #[test]
+    fn suspend_once_and_release_at_resume_threshold() {
+        let mut config = HashMap::from([
+            (CHARGE_LIMIT_ENABLED_KEY.into(), "1".into()),
+            (CHARGE_LIMIT_PERCENT_KEY.into(), "80".into()),
+            ("charge_limit_resume_gap".into(), "5".into()),
+        ]);
+        assert_eq!(charge_action(&config, Some(79), false, false), None);
+        assert_eq!(charge_action(&config, Some(80), false, false), Some(Suspend));
+        assert_eq!(charge_action(&config, Some(81), true, true), None);
+        assert_eq!(charge_action(&config, Some(76), true, true), None);
+        assert_eq!(charge_action(&config, Some(75), true, true), Some(Release));
+        for capacity in [None, Some(-1), Some(101)] {
+            assert_eq!(charge_action(&config, capacity, true, true), None);
+            assert_eq!(charge_action(&config, capacity, false, false), None);
+        }
+        config.insert(CHARGE_LIMIT_PERCENT_KEY.into(), "100".into());
+        assert_eq!(charge_action(&config, Some(100), false, false), None);
+        assert_eq!(charge_action(&config, Some(100), true, true), Some(Release));
+        config.clear();
+        assert_eq!(charge_action(&config, Some(81), true, true), Some(Release));
     }
 }
