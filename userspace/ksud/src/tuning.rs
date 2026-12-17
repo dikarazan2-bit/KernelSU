@@ -18,6 +18,14 @@ use std::time::{Duration, SystemTime};
 
 use crate::defs;
 
+mod config;
+mod controls;
+mod settings;
+mod zram;
+
+use config::{Config, edit_config, load_config, remove_config, update_config};
+pub use zram::{set_zram_algorithm, set_zram_size};
+
 pub const THERMAL_PROFILES: &[(i32, &str)] = &[
     (10, "Dynamic"),
     (11, "Class 0"),
@@ -34,7 +42,6 @@ pub const THERMAL_PROFILES: &[(i32, &str)] = &[
 ];
 
 const THERMAL_NODES: &[&str] = &["/sys/class/thermal/thermal_message/sconfig"];
-const THERMAL_CONTEXT: &str = "u:object_r:sysfs_thermal:s0";
 
 // Per-app thermal overrides. The mapping is stored in tuning.conf as
 // `thermal_apps=uid:index,uid:index`. The watcher daemon applies a mapped
@@ -178,43 +185,12 @@ fn is_node_writable(path: &Path) -> bool {
 }
 
 fn write_i32_str(path: &str, value: i32) -> Result<()> {
-    fs::write(path, value.to_string())
-        .with_context(|| format!("failed to write {path}"))?;
+    fs::write(path, value.to_string()).with_context(|| format!("failed to write {path}"))?;
     Ok(())
 }
 
 fn cgroup_path(name: &str, file: &str) -> PathBuf {
     PathBuf::from(format!("{CGROUP_BASE}/{name}/{file}"))
-}
-
-fn run_helper(program: &str, args: &[&std::ffi::OsStr]) {
-    let _ = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
-fn set_mode(node: &Path, mode: u32) {
-    let _ = fs::set_permissions(node, fs::Permissions::from_mode(mode));
-}
-
-/// Write a value to a sysfs node, temporarily making it writable and then
-/// locking it again so the vendor thermal HAL cannot immediately undo it.
-fn write_node(node: &Path, value: &str, thermal: bool) -> Result<()> {
-    if thermal {
-        run_helper(
-            "/system/bin/chcon",
-            &[std::ffi::OsStr::new(THERMAL_CONTEXT), node.as_os_str()],
-        );
-    }
-
-    set_mode(node, 0o644);
-    fs::write(node, value).with_context(|| format!("failed to write {}", node.display()))?;
-    set_mode(node, 0o444);
-
-    Ok(())
 }
 
 fn parse_app_thermals(config: &HashMap<String, String>) -> HashMap<u32, i32> {
@@ -234,10 +210,7 @@ fn parse_app_thermals(config: &HashMap<String, String>) -> HashMap<u32, i32> {
 }
 
 fn app_thermals_value(mappings: &HashMap<u32, i32>) -> String {
-    let mut entries: Vec<(u32, i32)> = mappings
-        .iter()
-        .map(|(uid, index)| (*uid, *index))
-        .collect();
+    let mut entries: Vec<(u32, i32)> = mappings.iter().map(|(uid, index)| (*uid, *index)).collect();
     entries.sort_unstable();
     entries
         .into_iter()
@@ -282,50 +255,11 @@ fn foreground_mapped_profile(mappings: &HashMap<u32, i32>) -> Option<i32> {
     None
 }
 
-fn load_config() -> HashMap<String, String> {
-    let mut config = HashMap::new();
-    let Ok(content) = fs::read_to_string(config_path()) else {
-        return config;
-    };
-
-    for line in content.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some((key, value)) = line.split_once('=') {
-            config.insert(key.trim().to_string(), value.trim().to_string());
-        }
-    }
-
-    config
-}
-
-fn save_config(config: &HashMap<String, String>) -> Result<()> {
-    let path = config_path();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create {}", parent.display()))?;
-    }
-
-    let mut lines: Vec<String> = config
-        .iter()
-        .map(|(key, value)| format!("{key}={value}"))
-        .collect();
-    lines.sort();
-
-    let content = lines.join("\n") + "\n";
-    fs::write(&path, content).with_context(|| format!("failed to write {}", path.display()))
-}
-
-fn update_config(key: &str, value: &str) -> Result<()> {
-    let mut config = load_config();
-    config.insert(key.to_string(), value.to_string());
-    save_config(&config)
-}
-
 fn thermal_node(config: &HashMap<String, String>) -> Option<PathBuf> {
-    find_node(THERMAL_NODES, config.get("thermal_node").map(String::as_str))
+    find_node(
+        THERMAL_NODES,
+        config.get("thermal_node").map(String::as_str),
+    )
 }
 
 fn bypass_node(config: &HashMap<String, String>) -> Option<PathBuf> {
@@ -357,7 +291,7 @@ fn find_charge_gate() -> Option<ChargeGate> {
 fn charge_limit_enabled(config: &HashMap<String, String>) -> bool {
     config
         .get(CHARGE_LIMIT_ENABLED_KEY)
-        .is_some_and(|value| value != "0")
+        .is_some_and(|value| value == "1")
 }
 
 fn charge_limit_percent(config: &HashMap<String, String>) -> i32 {
@@ -390,10 +324,7 @@ fn wait_for_node(
 pub fn print_status() {
     let config = load_config();
 
-    let persist = config
-        .get("persist")
-        .map(|v| v != "0")
-        .unwrap_or(true);
+    let persist = config.get("persist").map(|v| v == "1").unwrap_or(true);
     println!("persist={}", i32::from(persist));
 
     let thermal = thermal_node(&config);
@@ -438,6 +369,8 @@ pub fn print_status() {
     );
     println!("bypass_current={}", i32::from(bypass_current));
     println!("bypass_saved={bypass_saved}");
+    let enabled = bypass_current && bypass.as_deref().is_some_and(controls::bypass_owned);
+    println!("bypass_enabled={}", i32::from(enabled));
 
     // --- Charge limit ---
     let gate = find_charge_gate();
@@ -467,28 +400,50 @@ pub fn print_status() {
 
     println!("sched_supported={}", i32::from(skip.is_some()));
     println!("sched_skip_headroom={}", skip.unwrap_or(1));
-    println!("sched_pelt_multiplier_supported={}", i32::from(pelt.is_some()));
+    println!(
+        "sched_pelt_multiplier_supported={}",
+        i32::from(pelt.is_some())
+    );
     println!("sched_pelt_multiplier={}", pelt.unwrap_or(0));
-    println!("sched_hr_scaling={}", hr.unwrap_or(0));
-    println!("sched_boost_hr_lp={}", lp.unwrap_or(0));
-    println!("sched_boost_hr_big={}", big.unwrap_or(0));
-    println!("sched_boost_hr_prime={}", prime.unwrap_or(0));
+    for (key, value) in [
+        ("hr_scaling", hr),
+        ("boost_hr_lp", lp),
+        ("boost_hr_big", big),
+        ("boost_hr_prime", prime),
+    ] {
+        println!("sched_{key}_supported={}", i32::from(value.is_some()));
+        println!("sched_{key}={}", value.unwrap_or(0));
+    }
 
-    // --- CGroup ---
     for name in CGROUP_NAMES {
-        let min = read_i32_str(&cgroup_path(name, "cpu.uclamp.min").to_string_lossy());
-        let max = read_i32_str(&cgroup_path(name, "cpu.uclamp.max").to_string_lossy());
-        let shares = read_i32_str(&cgroup_path(name, "cpu.shares").to_string_lossy());
-        println!("cgroup_{name}_supported={}", i32::from(min.is_some()));
-        println!("cgroup_{name}_uclamp_min={}", min.unwrap_or(0));
-        println!("cgroup_{name}_uclamp_max={}", max.unwrap_or(100));
-        println!("cgroup_{name}_shares={}", shares.unwrap_or(1024));
+        let min = settings::uclamp(name, "cpu.uclamp.min");
+        let max = settings::uclamp(name, "cpu.uclamp.max");
+        let shares = read_i32(&cgroup_path(name, "cpu.shares"));
+        let supported = min.is_some() || max.is_some() || shares.is_some();
+        println!("cgroup_{name}_supported={}", i32::from(supported));
+        for (key, value, default) in [
+            ("uclamp_min", min, 0),
+            ("uclamp_max", max, 100),
+            ("shares", shares, 1024),
+        ] {
+            println!(
+                "cgroup_{name}_{key}_supported={}",
+                i32::from(value.is_some())
+            );
+            println!("cgroup_{name}_{key}={}", value.unwrap_or(default));
+        }
     }
 
     // --- Networking ---
     let tcp_avail = fs::read_to_string(TCP_AVAILABLE).unwrap_or_default();
-    let tcp_cur = fs::read_to_string(TCP_CURRENT).unwrap_or_default().trim().to_string();
-    let qdisc_cur = fs::read_to_string(QDISC_CURRENT).unwrap_or_default().trim().to_string();
+    let tcp_cur = fs::read_to_string(TCP_CURRENT)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let qdisc_cur = fs::read_to_string(QDISC_CURRENT)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
 
     // Comma-separated so Kotlin can split it easily
     println!("tcp_available={}", tcp_avail.trim().replace(' ', ","));
@@ -499,21 +454,22 @@ pub fn print_status() {
     let swappiness_ro = fs::metadata(SWAPPINESS)
         .map(|m| m.permissions().readonly())
         .unwrap_or(true);
-    let swappiness = read_i32_str(SWAPPINESS).unwrap_or(60);
-    let vfs_cache = read_i32_str(VFS_CACHE_PRESSURE).unwrap_or(100);
-    let kcompressd = read_i32_str(KCOMPRESSD).unwrap_or(24);
-
-    let mglru_raw = fs::read_to_string(MGLRU_ENABLED).unwrap_or_default().trim().to_string();
-    let mglru_enabled = mglru_raw != "0x0000" && !mglru_raw.is_empty();
-    let mglru_ttl = read_i32_str(MGLRU_MIN_TTL).unwrap_or(1000);
-
+    for (key, path, default) in [
+        ("swappiness", SWAPPINESS, 60),
+        ("vfs_cache", VFS_CACHE_PRESSURE, 100),
+        ("kcompressd", KCOMPRESSD, 24),
+        ("mglru_ttl", MGLRU_MIN_TTL, 1000),
+    ] {
+        let value = read_i32_str(path);
+        println!("mem_{key}_supported={}", i32::from(value.is_some()));
+        println!("mem_{key}={}", value.unwrap_or(default));
+    }
+    let raw = read_node(Path::new(MGLRU_ENABLED)).unwrap_or_default();
+    let enabled = settings::mglru(&raw);
     println!("mem_swappiness_ro={}", i32::from(swappiness_ro));
-    println!("mem_swappiness={swappiness}");
-    println!("mem_vfs_cache={vfs_cache}");
-    println!("mem_kcompressd={kcompressd}");
-    println!("mem_mglru_raw={mglru_raw}");
-    println!("mem_mglru_enabled={}", i32::from(mglru_enabled));
-    println!("mem_mglru_ttl={mglru_ttl}");
+    println!("mem_mglru_raw={raw}");
+    println!("mem_mglru_supported={}", i32::from(enabled.is_some()));
+    println!("mem_mglru_enabled={}", i32::from(enabled.unwrap_or(false)));
 
     // --- zRAM ---
     let zram_exists = Path::new(ZRAM_DEV).exists();
@@ -521,8 +477,7 @@ pub fn print_status() {
         .ok()
         .and_then(|s| s.trim().parse::<u64>().ok())
         .unwrap_or(0);
-    let comp_raw = fs::read_to_string(format!("{ZRAM_SYSFS}/comp_algorithm"))
-        .unwrap_or_default();
+    let comp_raw = fs::read_to_string(format!("{ZRAM_SYSFS}/comp_algorithm")).unwrap_or_default();
     // The active algorithm is wrapped in [brackets], e.g. "lzo [lz4] zstd"
     let comp_current = comp_raw
         .split_whitespace()
@@ -533,10 +488,12 @@ pub fn print_status() {
         .split_whitespace()
         .map(|s| s.trim_matches(|c| c == '[' || c == ']').to_string())
         .collect();
-    // Swap state: look for "zram0" in /proc/swaps
-    let swaps = fs::read_to_string("/proc/swaps").unwrap_or_default();
-    let swap_active = swaps.lines().any(|l| l.contains("zram0"));
-
+    let swap_active = zram::active();
+    let size = config
+        .get("zram_size_gb")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    println!("zram_size_gb={size}");
     println!("zram_supported={}", i32::from(zram_exists));
     println!("zram_disksize={disksize}");
     println!("zram_comp_current={comp_current}");
@@ -569,7 +526,7 @@ pub fn set_thermal(index: i32) -> Result<()> {
         "thermal node not found (kernel must expose /sys/class/thermal/thermal_message/sconfig)",
     )?;
 
-    write_node(&node, &index.to_string(), true)?;
+    controls::set_global(&node, index)?;
     update_config("thermal_profile", &index.to_string())?;
 
     info!(
@@ -593,9 +550,11 @@ pub fn set_app_thermal(uid: u32, index: i32) -> Result<()> {
         bail!("cannot apply the '{name}' sentinel profile");
     }
 
-    let mut mappings = parse_app_thermals(&load_config());
-    mappings.insert(uid, index);
-    update_config(THERMAL_APPS_KEY, &app_thermals_value(&mappings))?;
+    edit_config(|config| {
+        let mut mappings = parse_app_thermals(config);
+        mappings.insert(uid, index);
+        config.insert(THERMAL_APPS_KEY.into(), app_thermals_value(&mappings));
+    })?;
     info!("app uid {uid} mapped to thermal profile {name} ({index})");
     ensure_tuning_watch_running()?;
     println!("ok");
@@ -604,9 +563,12 @@ pub fn set_app_thermal(uid: u32, index: i32) -> Result<()> {
 
 /// Remove the per-app thermal override for an app UID.
 pub fn remove_app_thermal(uid: u32) -> Result<()> {
-    let mut mappings = parse_app_thermals(&load_config());
-    mappings.remove(&uid);
-    update_config(THERMAL_APPS_KEY, &app_thermals_value(&mappings))?;
+    edit_config(|config| {
+        let mut mappings = parse_app_thermals(config);
+        mappings.remove(&uid);
+        config.insert(THERMAL_APPS_KEY.into(), app_thermals_value(&mappings));
+    })?;
+    ensure_tuning_watch_running()?;
     info!("app uid {uid} thermal mapping removed");
     println!("ok");
     Ok(())
@@ -615,6 +577,7 @@ pub fn remove_app_thermal(uid: u32) -> Result<()> {
 /// Remove every per-app thermal override.
 pub fn clear_app_thermals() -> Result<()> {
     update_config(THERMAL_APPS_KEY, "")?;
+    ensure_tuning_watch_running()?;
     info!("all per-app thermal mappings cleared");
     println!("ok");
     Ok(())
@@ -641,6 +604,7 @@ impl TuningWatchLock {
             .read(true)
             .write(true)
             .create(true)
+            .truncate(false)
             .mode(0o600)
             .open(path)
             .with_context(|| format!("failed to open {}", path.display()))?;
@@ -729,6 +693,13 @@ fn apply_charge_limit(config: &HashMap<String, String>, owner: &mut Option<Charg
     let Some(gate) = owner.as_ref().or(candidate.as_ref()) else {
         return;
     };
+    let _lock = match config::lock("tuning.charger.lock") {
+        Ok(lock) => lock,
+        Err(err) => {
+            warn!("cannot lock charger: {err:#}");
+            return;
+        }
+    };
     let stopped = match read_node(&gate.node).as_deref() {
         Some(value) if value == gate.stop => true,
         Some(value) if value == gate.resume => false,
@@ -739,13 +710,14 @@ fn apply_charge_limit(config: &HashMap<String, String>, owner: &mut Option<Charg
         return;
     };
     if action != ChargeAction::Forget {
-        // On the input_suspend fallback our own stop reads as active bypass.
-        // Only the saved bypass setting can distinguish it on that same node.
-        if config.get("bypass_charging").is_some_and(|v| v == "1")
-            || bypass_node(config).is_some_and(|node| {
-                !(gate.input_suspend && node == gate.node) && read_i32(&node) != Some(0)
-            })
-        {
+        // A limiter-owned input_suspend reads as suspended even without bypass.
+        if bypass_node(config).is_some_and(|node| {
+            if gate.input_suspend && node == gate.node {
+                controls::bypass_owned(&node) && stopped
+            } else {
+                read_i32(&node) != Some(0)
+            }
+        }) {
             return;
         }
         let value = if action == ChargeAction::Suspend {
@@ -755,7 +727,10 @@ fn apply_charge_limit(config: &HashMap<String, String>, owner: &mut Option<Charg
         };
         // Unlike thermal profiles, shared charger controls must stay writable by the vendor.
         if let Err(err) = fs::write(&gate.node, value) {
-            warn!("charge limit: failed to write {}: {err}", gate.node.display());
+            warn!(
+                "charge limit: failed to write {}: {err}",
+                gate.node.display()
+            );
             return;
         }
         info!("charge limit: {action:?} via {}", gate.node.display());
@@ -769,23 +744,12 @@ fn apply_charge_limit(config: &HashMap<String, String>, owner: &mut Option<Charg
     }
 }
 
-fn restore_global_thermal(config: &HashMap<String, String>) {
-    if let Some(global) = config
-        .get("thermal_profile")
-        .and_then(|value| value.parse::<i32>().ok())
-        .filter(|value| *value >= 0)
-        && let Some(node) = thermal_node(config)
-        && let Err(err) = write_node(&node, &global.to_string(), true)
-    {
-        warn!("failed to restore global thermal profile: {err:#}");
-    }
-}
-
 /// A previous watcher may still have a restriction to release after disable.
 fn tuning_watch_needed(config: &HashMap<String, String>) -> bool {
     !parse_app_thermals(config).is_empty()
         || charge_limit_active(config)
         || charge_owner().is_some()
+        || controls::has_override()
 }
 
 /// Spawn the thermal / charge-limit watcher if it is not running and either a
@@ -816,24 +780,25 @@ pub fn ensure_tuning_watch_running() -> Result<()> {
 /// Keep the per-app thermal profile and the charge limit in sync. This runs as
 /// a detached daemon so both keep working while the manager is closed.
 pub fn run_tuning_watch() -> Result<()> {
-    let Some(_lock) = TuningWatchLock::acquire()? else {
+    let Some(watcher_lock) = TuningWatchLock::acquire()? else {
         info!("tuning watcher already running");
         return Ok(());
     };
 
     info!("tuning watcher started");
-    // Only restore the global profile when we previously applied an override.
-    // Otherwise the vendor thermal HAL keeps control of the node.
-    let mut applied_override: Option<i32> = None;
+    // Outer None forces reconciliation of an interrupted override on restart.
+    let mut last_target = if controls::has_override() {
+        None
+    } else {
+        Some(None)
+    };
     let mut owner = charge_owner();
     let mut tick: u32 = 0;
     let mut cached_config: Option<HashMap<String, String>> = None;
     let mut cached_mtime: Option<SystemTime> = None;
 
     loop {
-        let mtime = fs::metadata(config_path())
-            .and_then(|m| m.modified())
-            .ok();
+        let mtime = fs::metadata(config_path()).and_then(|m| m.modified()).ok();
         if cached_config.is_none() || mtime != cached_mtime {
             tick = 0;
             cached_config = Some(load_config());
@@ -846,44 +811,37 @@ pub fn run_tuning_watch() -> Result<()> {
             apply_charge_limit(config, &mut owner);
         }
 
-        if mappings.is_empty() && !charge_limit_active(config) && owner.is_none() {
-            // Fall back to a clean state before leaving.
-            if applied_override.is_some() {
-                restore_global_thermal(config);
+        let target = if mappings.is_empty() {
+            None
+        } else {
+            foreground_mapped_profile(&mappings)
+        };
+        if last_target != Some(target) {
+            match controls::thermal(config, target) {
+                Ok(()) => last_target = Some(target),
+                Err(err) => {
+                    if tick % CHARGE_LIMIT_CHECK_TICKS == 0 {
+                        warn!("cannot reconcile thermal profile: {err:#}");
+                    }
+                }
             }
-
+        }
+        if mappings.is_empty()
+            && last_target == Some(None)
+            && !charge_limit_active(config)
+            && owner.is_none()
+        {
+            // A setter may have raced this tick and found the old watcher alive.
+            // Exclude config writers until the watcher lock is handed back.
+            let _config_lock = config::lock("tuning.config.lock")?;
+            if &load_config() != config {
+                cached_config = None;
+                continue;
+            }
+            drop(watcher_lock);
             info!("tuning watcher exiting (idle)");
             return Ok(());
         }
-
-        if mappings.is_empty() {
-            if applied_override.is_some() {
-                restore_global_thermal(config);
-                applied_override = None;
-            }
-        } else {
-            let target = foreground_mapped_profile(&mappings);
-
-            match target {
-                Some(index) if applied_override != Some(index) => {
-                    if let Some(node) = thermal_node(config) {
-                        match write_node(&node, &index.to_string(), true) {
-                            Ok(()) => {
-                                applied_override = Some(index);
-                                info!("per-app thermal profile {index} applied");
-                            }
-                            Err(err) => warn!("failed to apply per-app thermal profile: {err:#}"),
-                        }
-                    }
-                }
-                None if applied_override.is_some() => {
-                    restore_global_thermal(config);
-                    applied_override = None;
-                }
-                _ => {}
-            }
-        }
-
 
         tick = tick.wrapping_add(1);
         thread::sleep(THERMAL_WATCH_INTERVAL);
@@ -928,8 +886,7 @@ pub fn set_charge_current(value_ua: u64) -> Result<()> {
     // Clamp between 1A and 10A
     let clamped = value_ua.clamp(CHARGE_CURRENT_MIN_UA, CHARGE_CURRENT_LIMIT_UA);
 
-    fs::write(CHARGE_CURRENT_MAX, clamped.to_string())
-        .with_context(|| "failed to write constant_charge_current_max")?;
+    controls::charge_current(clamped)?;
     update_config("charge_current_ua", &clamped.to_string())?;
     println!("ok");
     Ok(())
@@ -942,7 +899,7 @@ pub fn set_charge_writable(enabled: bool) -> Result<()> {
     if !path.exists() {
         bail!("constant_charge_current_max node not found");
     }
-    set_mode(path, if enabled { 0o644 } else { 0o444 });
+    controls::writable(enabled)?;
     update_config("charge_writable", if enabled { "1" } else { "0" })?;
     info!("charge node writable = {enabled}");
     println!("ok");
@@ -958,7 +915,7 @@ pub fn set_bypass(enabled: bool) -> Result<()> {
     let node = bypass_node(&config)
         .context("bypass charging node not found (kernel must expose input_suspend)")?;
 
-    write_node(&node, if enabled { "1" } else { "0" }, false)?;
+    controls::bypass(&node, enabled)?;
     update_config("bypass_charging", if enabled { "1" } else { "0" })?;
 
     info!(
@@ -974,7 +931,10 @@ pub fn set_bypass(enabled: bool) -> Result<()> {
 ///
 /// Note the *reverse* convention: 0 = enabled, 1 = disabled.
 pub fn set_sched_skip_headroom(value: u8) -> Result<()> {
-    write_i32_str(SCHED_SKIP_HEADROOM, value as i32)?;
+    if value > 1 {
+        bail!("expected 0 or 1 for sched_skip_headroom");
+    }
+    write_i32_str(SCHED_SKIP_HEADROOM, i32::from(value))?;
     update_config("sched_skip_headroom", &value.to_string())?;
     println!("ok");
     Ok(())
@@ -1023,21 +983,8 @@ pub fn set_sched_boost_hr_prime(value: i32) -> Result<()> {
 
 /// Set one cgroup tunable. `key` is one of `uclamp_min`, `uclamp_max`, `shares`.
 pub fn set_cgroup_value(name: &str, key: &str, value: i32) -> Result<()> {
-    if !CGROUP_NAMES.contains(&name) {
-        bail!("unknown cgroup {name}");
-    }
-    let (file, clamped) = match key {
-        "uclamp_min" => ("cpu.uclamp.min", value.clamp(0, 100)),
-        "uclamp_max" => ("cpu.uclamp.max", value.clamp(0, 100)),
-        "shares"      => ("cpu.shares",      value.clamp(1024, 20480)),
-        _ => bail!("unknown cgroup key {key}"),
-    };
-    let path = cgroup_path(name, file);
-    if !path.exists() {
-        bail!("{} not found", path.display());
-    }
-    write_i32_str(path.to_str().unwrap_or_default(), clamped)?;
-    update_config(&format!("cgroup_{name}_{key}"), &clamped.to_string())?;
+    settings::cgroup(name, key, value)?;
+    update_config(&format!("cgroup_{name}_{key}"), &value.to_string())?;
     println!("ok");
     Ok(())
 }
@@ -1052,14 +999,14 @@ pub fn set_persist(enabled: bool) -> Result<()> {
 }
 
 pub fn set_tcp_congestion(value: &str) -> Result<()> {
-    fs::write(TCP_CURRENT, value).with_context(|| "failed to write tcp_congestion_control")?;
+    settings::network(TCP_CURRENT, value)?;
     update_config("tcp_congestion_control", value)?;
     println!("ok");
     Ok(())
 }
 
 pub fn set_qdisc(value: &str) -> Result<()> {
-    fs::write(QDISC_CURRENT, value).with_context(|| "failed to write default_qdisc")?;
+    settings::network(QDISC_CURRENT, value)?;
     update_config("default_qdisc", value)?;
     println!("ok");
     Ok(())
@@ -1075,7 +1022,8 @@ pub fn set_swappiness(value: i32) -> Result<()> {
 
 pub fn set_vfs_cache_pressure(value: i32) -> Result<()> {
     let v = value.clamp(0, 1000);
-    fs::write(VFS_CACHE_PRESSURE, v.to_string()).with_context(|| "failed to write vfs_cache_pressure")?;
+    fs::write(VFS_CACHE_PRESSURE, v.to_string())
+        .with_context(|| "failed to write vfs_cache_pressure")?;
     update_config("vm_vfs_cache", &v.to_string())?;
     println!("ok");
     Ok(())
@@ -1091,8 +1039,7 @@ pub fn set_kcompressd(value: i32) -> Result<()> {
 }
 
 pub fn set_mglru(enabled: bool) -> Result<()> {
-    let val = if enabled { "y" } else { "n" };
-    fs::write(MGLRU_ENABLED, val).with_context(|| "failed to write lru_gen/enabled")?;
+    settings::set_mglru_state(enabled)?;
     update_config("vm_mglru", if enabled { "1" } else { "0" })?;
     println!("ok");
     Ok(())
@@ -1100,273 +1047,20 @@ pub fn set_mglru(enabled: bool) -> Result<()> {
 
 pub fn set_mglru_ttl(value: i32) -> Result<()> {
     let v = value.clamp(0, 10000);
-    fs::write(MGLRU_MIN_TTL, v.to_string()).with_context(|| "failed to write lru_gen/min_ttl_ms")?;
+    fs::write(MGLRU_MIN_TTL, v.to_string())
+        .with_context(|| "failed to write lru_gen/min_ttl_ms")?;
     update_config("vm_mglru_ttl", &v.to_string())?;
     println!("ok");
     Ok(())
 }
 
-/// Resize zRAM. `size_gb` must be one of ZRAM_SIZE_OPTIONS_GB.
-/// Returns `Err` if the size isn't in the allowed list.
-pub fn set_zram_size(size_gb: u64) -> Result<()> {
-    if size_gb == 0 {
-        // "Auto" selected: remove the key so init's default is used on next boot
-        let mut config = load_config();
-        if config.remove("zram_size_gb").is_some() {
-            save_config(&config)?;
-        }
-        println!("ok");
+/// Boot restoration is separate from settings explicitly requested this session.
+pub fn apply_persisted() -> Result<()> {
+    let config = load_config();
+    if config.is_empty() || config.get("persist").is_some_and(|v| v != "1") {
         return Ok(());
     }
-
-    if !ZRAM_SIZE_OPTIONS_GB.contains(&size_gb) {
-        bail!("unsupported zram size {size_gb}GB");
-    }
-    if !Path::new(ZRAM_DEV).exists() {
-        bail!("zram device not found");
-    }
-
-    let bytes = size_gb * 1024 * 1024 * 1024;
-    // Read the current algorithm first so we don't lose it on resize.
-    let comp = fs::read_to_string(format!("{ZRAM_SYSFS}/comp_algorithm"))
-        .unwrap_or_default()
-        .split_whitespace()
-        .find(|s| s.starts_with('[') && s.ends_with(']'))
-        .map(|s| s.trim_matches(|c| c == '[' || c == ']').to_string())
-        .unwrap_or_else(|| "lz4".to_string());
-
-    let script = format!(
-        "swapoff {dev} 2>/dev/null; \
-         echo 1 > {sys}/reset; \
-         echo {comp} > {sys}/comp_algorithm; \
-         echo {bytes} > {sys}/disksize; \
-         mkswap {dev} >/dev/null; \
-         swapon {dev}",
-        dev = ZRAM_DEV,
-        sys = ZRAM_SYSFS,
-        comp = comp,
-        bytes = bytes,
-    );
-
-    let status = Command::new("/system/bin/sh")
-        .args(["-c", &script])
-        .status()
-        .context("failed to spawn sh for zram resize")?;
-    if !status.success() {
-        bail!("zram resize script exited with {status}");
-    }
-
-    update_config("zram_size_gb", &size_gb.to_string())?;
-    println!("ok");
-    Ok(())
-}
-
-/// Change the zRAM compression algorithm.
-pub fn set_zram_algorithm(algorithm: &str) -> Result<()> {
-    if !Path::new(ZRAM_DEV).exists() {
-        bail!("zram device not found");
-    }
-    // Validate: must be in the available list
-    let available = fs::read_to_string(format!("{ZRAM_SYSFS}/comp_algorithm"))
-        .unwrap_or_default();
-    let ok = available
-        .split_whitespace()
-        .any(|s| s.trim_matches(|c| c == '[' || c == ']') == algorithm);
-    if !ok {
-        bail!("algorithm {algorithm} not available on this kernel");
-    }
-
-    // Changing the algorithm also requires reset. Same atomic-script pattern.
-    let size = fs::read_to_string(format!("{ZRAM_SYSFS}/disksize"))
-        .ok()
-        .and_then(|s| s.trim().parse::<u64>().ok())
-        .unwrap_or(0);
-    if size == 0 {
-        bail!("zram disksize is 0, cannot reapply");
-    }
-
-    let script = format!(
-        "swapoff {dev} 2>/dev/null; \
-         echo 1 > {sys}/reset; \
-         echo {algo} > {sys}/comp_algorithm; \
-         echo {size} > {sys}/disksize; \
-         mkswap {dev} >/dev/null; \
-         swapon {dev}",
-        dev = ZRAM_DEV,
-        sys = ZRAM_SYSFS,
-        algo = algorithm,
-        size = size,
-    );
-
-    let status = Command::new("/system/bin/sh")
-        .args(["-c", &script])
-        .status()
-        .context("failed to spawn sh for zram algorithm change")?;
-    if !status.success() {
-        bail!("zram algorithm script exited with {status}");
-    }
-
-    update_config("zram_algorithm", algorithm)?;
-    println!("ok");
-    Ok(())
-}
-
-/// Restore the persisted tuning settings. Called from the boot service stage.
-///
-/// Individual node failures are logged and skipped so a single missing vendor
-/// node never breaks the rest of the boot flow.
-pub fn apply_persisted() {
-    let config = load_config();
-    if config.is_empty() {
-        return;
-    }
-
-    // If persistence is disabled, do nothing — kernel defaults apply.
-    let persist = config
-        .get("persist")
-        .map(|v| v != "0")
-        .unwrap_or(true);
-    if !persist {
-        info!("ktune persistence disabled, using kernel defaults");
-        return;
-    }
-
-    if let Some(saved) = config
-        .get("thermal_profile")
-        .and_then(|value| value.parse::<i32>().ok())
-        .filter(|saved| *saved >= 0)
-    {
-        if let Some(node) = wait_for_node(
-            THERMAL_NODES,
-            config.get("thermal_node").map(String::as_str),
-            20,
-        ) {
-            match read_i32(&node) {
-                Some(current) if current == saved => {
-                    info!("thermal profile {saved} already active");
-                }
-                Some(current) => {
-                    info!("restoring thermal profile {saved} (was {current})");
-                    if let Err(e) = write_node(&node, &saved.to_string(), true) {
-                        warn!("failed to restore thermal profile: {e:#}");
-                    }
-                }
-                None => warn!("thermal node {} is not readable", node.display()),
-            }
-        } else {
-            warn!("thermal node not found, cannot restore profile {saved}");
-        }
-    }
-
-    // Restore perm first, then value (order matters — write needs 0644)
-    if let Some(v) = config.get("charge_writable") {
-        let enabled = v == "1";
-        let path = Path::new(CHARGE_CURRENT_MAX);
-        if path.exists() {
-            set_mode(path, if enabled { 0o644 } else { 0o444 });
-        }
-    }
-
-    if let Some(v) = config.get("charge_current_ua") {
-        if let Ok(ua) = v.parse::<u64>() {
-            let _ = set_charge_current(ua);
-        }
-    }
-
-    if let Some(saved) = config
-        .get("bypass_charging")
-        .and_then(|value| value.parse::<i32>().ok())
-    {
-        let saved = i32::from(saved != 0);
-        if let Some(node) = wait_for_node(
-            BYPASS_NODES,
-            config.get("bypass_node").map(String::as_str),
-            20,
-        ) {
-            match read_i32(&node) {
-                Some(current) if i32::from(current != 0) == saved => {
-                    info!("bypass charging already {saved}");
-                }
-                Some(current) => {
-                    info!("restoring bypass charging {saved} (was {current})");
-                    if let Err(e) = write_node(&node, &saved.to_string(), false) {
-                        warn!("failed to restore bypass charging: {e:#}");
-                    }
-                }
-                None => warn!("bypass node {} is not readable", node.display()),
-            }
-        } else {
-            warn!("bypass charging node not found, cannot restore state");
-        }
-    }
-
-    // --- Restore scheduler ---
-    if let Some(v) = config.get("sched_skip_headroom") {
-        let _ = write_i32_str(SCHED_SKIP_HEADROOM, v.parse().unwrap_or(1));
-    }
-    if let Some(v) = config.get("sched_pelt_multiplier") {
-        let _ = write_i32_str(SCHED_PELT_MULTIPLIER, v.parse().unwrap_or(0));
-    }
-    if let Some(v) = config.get("sched_hr_scaling") {
-        let _ = write_i32_str(SCHED_HR_SCALING, v.parse().unwrap_or(0));
-    }
-    for (key, path) in [
-        ("sched_boost_hr_lp", SCHED_BOOST_HR_LP),
-        ("sched_boost_hr_big", SCHED_BOOST_HR_BIG),
-        ("sched_boost_hr_prime", SCHED_BOOST_HR_PRIME),
-    ] {
-        if let Some(v) = config.get(key) {
-            let _ = write_i32_str(path, v.parse().unwrap_or(0));
-        }
-    }
-
-    // --- Restore cgroup tunables ---
-    for name in CGROUP_NAMES {
-        for (key, file) in [
-            ("uclamp_min", "cpu.uclamp.min"),
-            ("uclamp_max", "cpu.uclamp.max"),
-            ("shares", "cpu.shares"),
-        ] {
-            if let Some(v) = config.get(&format!("cgroup_{name}_{key}")) {
-                let path = cgroup_path(name, file);
-                let _ = write_i32_str(path.to_string_lossy().as_ref(), v.parse().unwrap_or(0));
-            }
-        }
-    }
-
-    // --- Restore networking tunables ---
-    if let Some(v) = config.get("tcp_congestion_control") {
-        let _ = fs::write(TCP_CURRENT, v);
-    }
-    if let Some(v) = config.get("default_qdisc") {
-        let _ = fs::write(QDISC_CURRENT, v);
-    }
-
-    // --- Restore memory tuning ---
-    if let Some(v) = config.get("vm_swappiness") {
-        let _ = fs::write(SWAPPINESS, v);
-    }
-    if let Some(v) = config.get("vm_vfs_cache") {
-        let _ = fs::write(VFS_CACHE_PRESSURE, v);
-    }
-    if let Some(v) = config.get("vm_kcompressd") {
-        let _ = fs::write(KCOMPRESSD, v);
-    }
-    if let Some(v) = config.get("vm_mglru") {
-        let _ = fs::write(MGLRU_ENABLED, if v == "1" { "y" } else { "n" });
-    }
-    if let Some(v) = config.get("vm_mglru_ttl") {
-        let _ = fs::write(MGLRU_MIN_TTL, v);
-    }
-
-    if let Some(v) = config.get("zram_size_gb") {
-        if let Ok(gb) = v.parse::<u64>() {
-            let _ = set_zram_size(gb);
-        }
-    }
-    if let Some(v) = config.get("zram_algorithm") {
-        let _ = set_zram_algorithm(v);
-    }
+    settings::restore(&config)
 }
 
 #[cfg(test)]
@@ -1393,7 +1087,10 @@ mod charge_limit_tests {
             ("charge_limit_resume_gap".into(), "5".into()),
         ]);
         assert_eq!(charge_action(&config, Some(79), false, false), None);
-        assert_eq!(charge_action(&config, Some(80), false, false), Some(Suspend));
+        assert_eq!(
+            charge_action(&config, Some(80), false, false),
+            Some(Suspend)
+        );
         assert_eq!(charge_action(&config, Some(81), true, true), None);
         assert_eq!(charge_action(&config, Some(76), true, true), None);
         assert_eq!(charge_action(&config, Some(75), true, true), Some(Release));

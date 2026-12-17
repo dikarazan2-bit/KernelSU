@@ -585,13 +585,22 @@ enum TuningCmd {
     SchedHrScaling { value: u8 },
 
     /// Little cores scaling (-50..100)
-    SchedBoostHrLp { value: i32 },
+    SchedBoostHrLp {
+        #[arg(allow_negative_numbers = true)]
+        value: i32,
+    },
 
     /// Perf cores scaling (-50..100)
-    SchedBoostHrBig { value: i32 },
+    SchedBoostHrBig {
+        #[arg(allow_negative_numbers = true)]
+        value: i32,
+    },
 
     /// Prime core scaling (-50..30)
-    SchedBoostHrPrime { value: i32 },
+    SchedBoostHrPrime {
+        #[arg(allow_negative_numbers = true)]
+        value: i32,
+    },
 
     /// Set a cgroup tunable
     Cgroup {
@@ -988,26 +997,16 @@ pub fn run() -> Result<()> {
             TuningCmd::ChargeLimitToggle { value } => {
                 crate::tuning::set_charge_limit_enabled(value != 0)
             }
-            TuningCmd::ChargeWritable { value } => {
-                crate::tuning::set_charge_writable(value != 0)
-            }
+            TuningCmd::ChargeWritable { value } => crate::tuning::set_charge_writable(value != 0),
             TuningCmd::ChargeCurrent { ua } => crate::tuning::set_charge_current(ua),
             TuningCmd::Bypass { value } => crate::tuning::set_bypass(value != 0),
-            TuningCmd::SchedSkipHeadroom { value } => {
-                crate::tuning::set_sched_skip_headroom(value)
-            }
+            TuningCmd::SchedSkipHeadroom { value } => crate::tuning::set_sched_skip_headroom(value),
             TuningCmd::SchedPeltMultiplier { value } => {
                 crate::tuning::set_sched_pelt_multiplier(value)
             }
-            TuningCmd::SchedHrScaling { value } => {
-                crate::tuning::set_sched_hr_scaling(value)
-            }
-            TuningCmd::SchedBoostHrLp { value } => {
-                crate::tuning::set_sched_boost_hr_lp(value)
-            }
-            TuningCmd::SchedBoostHrBig { value } => {
-                crate::tuning::set_sched_boost_hr_big(value)
-            }
+            TuningCmd::SchedHrScaling { value } => crate::tuning::set_sched_hr_scaling(value),
+            TuningCmd::SchedBoostHrLp { value } => crate::tuning::set_sched_boost_hr_lp(value),
+            TuningCmd::SchedBoostHrBig { value } => crate::tuning::set_sched_boost_hr_big(value),
             TuningCmd::SchedBoostHrPrime { value } => {
                 crate::tuning::set_sched_boost_hr_prime(value)
             }
@@ -1026,14 +1025,9 @@ pub fn run() -> Result<()> {
             TuningCmd::MglruTtl { value } => crate::tuning::set_mglru_ttl(value),
 
             TuningCmd::ZramSize { gb } => crate::tuning::set_zram_size(gb),
-            TuningCmd::ZramAlgorithm { algorithm } => {
-                crate::tuning::set_zram_algorithm(&algorithm)
-            }
+            TuningCmd::ZramAlgorithm { algorithm } => crate::tuning::set_zram_algorithm(&algorithm),
 
-            TuningCmd::Apply => {
-                crate::tuning::apply_persisted();
-                Ok(())
-            }
+            TuningCmd::Apply => crate::tuning::apply_persisted(),
         },
     };
 
@@ -1041,4 +1035,33 @@ pub fn run() -> Result<()> {
         log::error!("Error: {e:?}");
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_negative_sched_boost_values() {
+        let parse = |name: &str| {
+            let args = Args::try_parse_from(["ksud", "tuning", name, "-50"]).unwrap();
+            let Commands::Tuning { command } = args.command else {
+                panic!("expected tuning command");
+            };
+            command
+        };
+
+        assert!(matches!(
+            parse("sched-boost-hr-lp"),
+            TuningCmd::SchedBoostHrLp { value: -50 }
+        ));
+        assert!(matches!(
+            parse("sched-boost-hr-big"),
+            TuningCmd::SchedBoostHrBig { value: -50 }
+        ));
+        assert!(matches!(
+            parse("sched-boost-hr-prime"),
+            TuningCmd::SchedBoostHrPrime { value: -50 }
+        ));
+    }
 }

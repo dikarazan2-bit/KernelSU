@@ -203,12 +203,8 @@ pub fn on_services() {
     info!("on_services triggered!");
     run_stage("service", ScriptWait::NoWait);
 
-    // restore thermal / bypass charging preferences chosen in the manager
-    crate::tuning::apply_persisted();
-
-    // start the thermal / charge-limit watcher when needed
-    if let Err(e) = crate::tuning::ensure_tuning_watch_running() {
-        log::warn!("failed to start tuning watcher: {e:#}");
+    if let Err(e) = crate::tuning::apply_persisted() {
+        log::warn!("failed to restore tuning settings: {e:#}");
     }
 }
 
