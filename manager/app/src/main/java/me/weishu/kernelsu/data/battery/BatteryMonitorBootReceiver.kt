@@ -3,7 +3,7 @@ package me.weishu.kernelsu.data.battery
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
+
 
 /**
  * Restarts the monitor after a reboot when the user has it enabled.
@@ -15,7 +15,6 @@ import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 class BatteryMonitorBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        if (!SettingsRepositoryImpl().batteryMonitorEnabled) return
-        runCatching { BatteryMonitorService.start(context) }
+        BatteryMonitorService.startIfEnabled(context)
     }
 }

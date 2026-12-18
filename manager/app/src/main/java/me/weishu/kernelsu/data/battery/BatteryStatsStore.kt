@@ -251,6 +251,12 @@ class BatteryStatsStore(context: Context) {
         }
     }
 
+    // A non-sticky service can miss hours of screen and power transitions.
+    // Keep accumulated totals, but never attribute that gap to the last sample.
+    internal fun beginSession() {
+        lastElapsed = 0L
+    }
+
     fun reset() {
         lastBootSignature = bootSignature
         lastBootCount = bootCount

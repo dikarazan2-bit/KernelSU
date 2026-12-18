@@ -64,7 +64,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.battery.BatteryMonitorService
-import me.weishu.kernelsu.data.battery.BatteryStatsStore
+
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
@@ -130,20 +130,14 @@ fun BatteryScreen() {
             ) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            BatteryMonitorService.start(context)
+            BatteryMonitorService.startIfEnabled(context)
         } else {
             BatteryMonitorService.stop(context)
         }
     }
 
     val onResetMonitor: () -> Unit = {
-        if (monitorEnabled) {
-            // If the service is running, tell it to reset its in-memory state and update the notification
-            BatteryMonitorService.reset(context)
-        } else {
-            // If the service is off, just clear the saved preferences directly
-            BatteryStatsStore(context).reset()
-        }
+        BatteryMonitorService.reset(context)
     }
 
     val onResetOnUnplugChange: (Boolean) -> Unit = { enabled ->

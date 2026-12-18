@@ -17,10 +17,12 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
+import java.lang.ref.WeakReference
 import java.util.Locale
 import kotlin.math.abs
 
@@ -50,7 +52,7 @@ class BatteryMonitorService : Service() {
     private val settings = SettingsRepositoryImpl()
 
     private val handler = Handler(Looper.getMainLooper())
-    private var foregroundStarted = false
+    private var monitoring = false
 
     /** Throttles notification reposts; the accounting itself is free. */
     private var lastNotifyElapsed = 0L
@@ -64,6 +66,7 @@ class BatteryMonitorService : Service() {
 
     private val ticker = object : Runnable {
         override fun run() {
+            if (!monitoring) return
             refresh()
             handler.postDelayed(this, TICK_MILLIS)
         }
@@ -71,6 +74,7 @@ class BatteryMonitorService : Service() {
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (!monitoring) return
             when (intent.action) {
                 Intent.ACTION_BATTERY_CHANGED -> {
                     readBattery(intent)
@@ -97,8 +101,13 @@ class BatteryMonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null || intent.action == ACTION_STOP || !settings.batteryMonitorEnabled) {
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+        if (monitoring) return START_NOT_STICKY
+
         notificationManager = getSystemService(NotificationManager::class.java)
         batteryManager = getSystemService(BatteryManager::class.java)
         powerManager = getSystemService(PowerManager::class.java)
@@ -115,6 +124,11 @@ class BatteryMonitorService : Service() {
             }.getOrNull()
         )
 
+        if (!startInForeground()) {
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+
         ContextCompat.registerReceiver(
             this,
             receiver,
@@ -127,51 +141,40 @@ class BatteryMonitorService : Service() {
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        startInForeground()
-
-        if (intent?.action == ACTION_RESET) {
-            stats.reset()
-            refresh(forceNotify = true)
-            handler.removeCallbacks(ticker)
-            handler.postDelayed(ticker, TICK_MILLIS)
-            return START_STICKY
-        }
-
-        refresh(forceNotify = true)
-        handler.removeCallbacks(ticker)
+        monitoring = true
+        active = WeakReference(this)
+        stats.beginSession()
+        lastNotifyElapsed = SystemClock.elapsedRealtime()
+        refresh()
         handler.postDelayed(ticker, TICK_MILLIS)
-        // The user asked for a persistent monitor, so ask the system to restart
-        // us if it ever kills the process.
-        return START_STICKY
+        // Keep the opt-in, but wait for a visible Manager or boot after process death.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(ticker)
-        runCatching { unregisterReceiver(receiver) }
-        stats.persist()
+        if (monitoring) {
+            monitoring = false
+            if (active?.get() === this) active = null
+            handler.removeCallbacks(ticker)
+            unregisterReceiver(receiver)
+            stats.persist()
+        }
         super.onDestroy()
     }
 
-    private fun startInForeground() {
-        if (foregroundStarted) return
+    private fun startInForeground(): Boolean {
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        return tryMonitorStart(::logDenied) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         }
-        foregroundStarted = true
     }
 
     private fun readBattery(intent: Intent?) {
@@ -379,13 +382,19 @@ class BatteryMonitorService : Service() {
         private const val PERSIST_INTERVAL = 60_000L
 
         const val ACTION_STOP = "me.weishu.kernelsu.action.BATTERY_MONITOR_STOP"
-        const val ACTION_RESET = "me.weishu.kernelsu.action.BATTERY_MONITOR_RESET"
 
-        fun start(context: Context) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, BatteryMonitorService::class.java),
-            )
+        // Activity, receiver and service share the main thread and process.
+        private var active: WeakReference<BatteryMonitorService>? = null
+
+        private fun logDenied(error: RuntimeException) {
+            Log.w("BatteryMonitor", "Foreground monitoring denied; deferring until Manager resumes", error)
+        }
+
+        fun startIfEnabled(context: Context) {
+            if (active?.get() != null || !SettingsRepositoryImpl().batteryMonitorEnabled) return
+            tryMonitorStart(::logDenied) {
+                ContextCompat.startForegroundService(context, Intent(context, BatteryMonitorService::class.java))
+            }
         }
 
         fun stop(context: Context) {
@@ -393,10 +402,13 @@ class BatteryMonitorService : Service() {
         }
 
         fun reset(context: Context) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, BatteryMonitorService::class.java).apply { action = ACTION_RESET }
-            )
+            val service = active?.get()
+            if (service == null) {
+                BatteryStatsStore(context).reset()
+            } else {
+                service.stats.reset()
+                service.refresh(forceNotify = true)
+            }
         }
     }
 }

@@ -76,6 +76,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.channels.Channel
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.data.battery.BatteryMonitorService
 import me.weishu.kernelsu.ui.component.bottombar.BottomBar
 import me.weishu.kernelsu.ui.component.bottombar.MainPagerState
 import me.weishu.kernelsu.ui.component.bottombar.NavigationBadgeState
@@ -177,6 +178,11 @@ open class MainActivity : ComponentActivity() {
     private var contentReady = false
     private val splashAnimationDurationMs = 500L
 
+
+    override fun onResume() {
+        super.onResume()
+        BatteryMonitorService.startIfEnabled(this)
+    }
 
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     override fun onCreate(savedInstanceState: Bundle?) {
