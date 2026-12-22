@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -69,7 +71,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -80,15 +81,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
@@ -99,9 +100,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withTimeoutOrNull
 import me.weishu.kernelsu.Natives
@@ -266,35 +264,19 @@ private fun FloatingBottomBarMaterial(
     // commit the page change once the finger is released (same feel as the Miuix dock).
     val dragToSwitch = LocalUiMode.current == UiMode.Minimal
     val minimalBackdrop = if (dragToSwitch) LocalPageBackdrop.current else null
-    val animatePill = dragToSwitch
-    val barOriginX = remember { mutableFloatStateOf(0f) }
-    val itemBounds = remember { mutableStateMapOf<Int, Rect>() }
-    var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var isDragging by remember { mutableStateOf(false) }
     var dragPreviewIndex by remember { mutableIntStateOf(selectedPage) }
     val latestSelectedPage by rememberUpdatedState(selectedPage)
     val latestOnSelectPage by rememberUpdatedState(onSelectPage)
     val activeIndex = if (isDragging) dragPreviewIndex else selectedPage
 
-    // One shared pill that glides between icons instead of each item fading its own
-    // background.
-    //
-    // The pill is drawn in the draw phase from the exact same measured item rects that lay
-    // out the icons, and its position is a single "progress" value in fractional tab
-    // indices. Two consequences matter here:
-    //  * size and position come from live measurement, so the pill can never be a different
-    //    width than the item it covers - that mismatch was what looked like two overlapping
-    //    boxes while a label expanded;
-    //  * the pill lives entirely in the draw pass, so it repaints on the very next frame
-    //    instead of waiting for a separate animation node to start - that was the "delayed
-    //    shadow" feeling on tap.
-    // The drag handler writes this value directly, so the pill is glued to the finger with no
-    // easing at all; taps animate it with a short ease.
+    // Equal slots keep the draw and pointer coordinates independent of label width.
     var pillProgress by remember { mutableFloatStateOf(selectedPage.toFloat()) }
     LaunchedEffect(activeIndex, isDragging) {
         // While dragging, the pointer handler writes pillProgress directly; animating here
         // would fight it and reintroduce the lag that made the pill trail the finger.
-        if (isDragging) return@LaunchedEffect
+        if (!dragToSwitch || isDragging || pillProgress == activeIndex.toFloat()) return@LaunchedEffect
         animate(
             initialValue = pillProgress,
             targetValue = activeIndex.toFloat(),
@@ -302,32 +284,6 @@ private fun FloatingBottomBarMaterial(
         ) { value, _ -> pillProgress = value }
     }
     val pillColor = MaterialTheme.colorScheme.primaryContainer
-
-    /**
-     * Fractional index under [windowX], interpolated between neighbouring item centres so the
-     * pill can slide continuously with the finger instead of snapping icon to icon.
-     */
-    fun progressAt(windowX: Float, bounds: Map<Int, Rect>): Float {
-        val centres = bounds.entries
-            .sortedBy { it.key }
-            .mapNotNull { entry ->
-                val rect = entry.value
-                if (rect.width > 0f) entry.key to rect.center.x else null
-            }
-        if (centres.isEmpty()) return latestSelectedPage.toFloat()
-        if (windowX <= centres.first().second) return centres.first().first.toFloat()
-        if (windowX >= centres.last().second) return centres.last().first.toFloat()
-        for (i in 0 until centres.lastIndex) {
-            val (indexA, centerA) = centres[i]
-            val (indexB, centerB) = centres[i + 1]
-            if (windowX in centerA..centerB) {
-                val span = centerB - centerA
-                val fraction = if (span <= 0f) 0f else (windowX - centerA) / span
-                return indexA + (indexB - indexA) * fraction
-            }
-        }
-        return latestSelectedPage.toFloat()
-    }
 
     Box(
         modifier = modifier
@@ -353,73 +309,41 @@ private fun FloatingBottomBarMaterial(
                     detectTapGestures { }
                 }
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .onGloballyPositioned { coords ->
-                        val origin = coords.positionInWindow()
-                        if (containerOrigin != origin) containerOrigin = origin
-                    }
-                    .drawBehind {
-                        if (!animatePill) return@drawBehind
-                        val lastIndex = items.lastIndex
-                        // While dragging the pointer handler owns pillProgress, so read it the
-                        // same way either way - there is a single source of truth.
-                        val progress = pillProgress.coerceIn(0f, lastIndex.toFloat())
-                        val lower = floor(progress).toInt().coerceIn(0, lastIndex)
-                        val upper = ceil(progress).toInt().coerceIn(0, lastIndex)
-                        val fraction = (progress - lower).coerceIn(0f, 1f)
-                        val from = itemBounds[lower]?.translate(-containerOrigin.x, -containerOrigin.y)
-                        val to = itemBounds[upper]?.translate(-containerOrigin.x, -containerOrigin.y)
-                        val rect = when {
-                            from != null && to != null -> Rect(
-                                left = lerp(from.left, to.left, fraction),
-                                top = lerp(from.top, to.top, fraction),
-                                right = lerp(from.right, to.right, fraction),
-                                bottom = lerp(from.bottom, to.bottom, fraction),
-                            )
-                            else -> from ?: to
-                        } ?: return@drawBehind
-                        drawRoundRect(
-                            color = pillColor,
-                            topLeft = Offset(rect.left, rect.top),
-                            size = Size(rect.width, rect.height),
-                            cornerRadius = CornerRadius(rect.height / 2f),
-                        )
-                    }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .height(64.dp)
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                        .selectableGroup()
-                        .onGloballyPositioned { coords ->
-                            barOriginX.floatValue = coords.positionInWindow().x
-                        }
-                        .then(
-                            if (dragToSwitch) {
-                                Modifier.pointerInput(Unit) {
-                                    var frozenBounds: Map<Int, Rect> = emptyMap()
+                    .height(64.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .selectableGroup()
+                    .then(
+                        if (dragToSwitch) {
+                            Modifier
+                                .widthIn(max = 280.dp)
+                                .fillMaxWidth()
+                                .drawBehind {
+                                    val slot = size.width / items.size
+                                    val index = if (rtl) items.lastIndex - pillProgress else pillProgress
+                                    val inset = 2.dp.toPx().coerceAtMost(slot / 2f)
+                                    drawRoundRect(
+                                        color = pillColor,
+                                        topLeft = Offset(index * slot + inset, 0f),
+                                        size = Size(slot - 2 * inset, size.height),
+                                        cornerRadius = CornerRadius(size.height / 2f),
+                                    )
+                                }
+                                .pointerInput(rtl, items.size) {
+                                    fun preview(x: Float) {
+                                        val fraction = x / size.width.coerceAtLeast(1)
+                                        val position = (if (rtl) 1f - fraction else fraction) * items.size - 0.5f
+                                        pillProgress = position.coerceIn(0f, items.lastIndex.toFloat())
+                                        dragPreviewIndex = pillProgress.roundToInt()
+                                    }
                                     detectHorizontalDragGestures(
                                         onDragStart = { offset ->
-                                            frozenBounds = itemBounds.toMap()
-                                            val progress = progressAt(
-                                                barOriginX.floatValue + offset.x,
-                                                frozenBounds,
-                                            )
-                                            pillProgress = progress
                                             isDragging = true
-                                            dragPreviewIndex = progress.roundToInt()
+                                            preview(offset.x)
                                         },
                                         onHorizontalDrag = { change, _ ->
-                                            val progress = progressAt(
-                                                barOriginX.floatValue + change.position.x,
-                                                frozenBounds,
-                                            )
-                                            pillProgress = progress
-                                            val index = progress.roundToInt()
-                                            if (index != dragPreviewIndex) {
-                                                dragPreviewIndex = index
-                                            }
+                                            preview(change.position.x)
                                             change.consume()
                                         },
                                         onDragEnd = {
@@ -438,20 +362,20 @@ private fun FloatingBottomBarMaterial(
                                         },
                                     )
                                 }
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    items.forEachIndexed { index, (label, selectedIcon, unselectedIcon) ->
+                        } else {
+                            Modifier
+                        }
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (dragToSwitch) 0.dp else 3.dp)
+            ) {
+                items.forEachIndexed { index, (label, selectedIcon, unselectedIcon) ->
                     val selected = selectedPage == index
                     val highlighted = activeIndex == index
-                    val animationSpec = tween<Color>(durationMillis = 250, easing = FastOutSlowInEasing)
+                    val animationSpec = tween<Color>(durationMillis = if (dragToSwitch) 160 else 250, easing = FastOutSlowInEasing)
 
                     val bgColor by animateColorAsState(
-                        targetValue = if (!animatePill && highlighted) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        targetValue = if (!dragToSwitch && highlighted) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                         animationSpec = animationSpec,
                         label = "floatingBarBgColor"
                     )
@@ -460,28 +384,26 @@ private fun FloatingBottomBarMaterial(
                         animationSpec = animationSpec,
                         label = "floatingBarContentColor"
                     )
-                    val hPadding by animateDpAsState(
+                    val hPadding = if (dragToSwitch) 0.dp else animateDpAsState(
                         targetValue = if (selected) 14.dp else 10.dp,
                         animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
                         label = "floatingBarHPadding"
-                    )
+                    ).value
+                    val iconScale = if (dragToSwitch) animateFloatAsState(
+                        targetValue = if (highlighted) 1.08f else 1f,
+                        animationSpec = tween(160, easing = LinearOutSlowInEasing),
+                        label = "minimalDockIconScale",
+                    ) else null
 
                     val itemInteractionSource = remember(index) { MutableInteractionSource() }
 
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .defaultMinSize(minWidth = if (selected) 56.dp else 46.dp)
-                            .onGloballyPositioned { coords ->
-                                val position = coords.positionInWindow()
-                                val rect = Rect(
-                                    position.x,
-                                    position.y,
-                                    position.x + coords.size.width,
-                                    position.y + coords.size.height,
-                                )
-                                if (itemBounds[index] != rect) itemBounds[index] = rect
-                            }
+                            .then(
+                                if (dragToSwitch) Modifier.weight(1f)
+                                else Modifier.defaultMinSize(minWidth = if (selected) 56.dp else 46.dp)
+                            )
                             .then(
                                 if (index == 2) {
                                     Modifier.combinedClickable(
@@ -527,10 +449,16 @@ private fun FloatingBottomBarMaterial(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = if (iconScale == null) Modifier else Modifier.graphicsLayer {
+                                        scaleX = iconScale.value
+                                        scaleY = iconScale.value
+                                    },
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     NavigationIconWithBadge(
                                         icon = if (highlighted) selectedIcon else unselectedIcon,
-                                        contentDescription = if (selected) null else stringResource(label),
+                                        contentDescription = if (selected && !dragToSwitch) null else stringResource(label),
                                         badge = badgeFor(index, navigationBadge),
                                     )
                                     if (index == 2 && showTips) {
@@ -540,7 +468,7 @@ private fun FloatingBottomBarMaterial(
                                     }
                                 }
 
-                                AnimatedVisibility(
+                                if (!dragToSwitch) AnimatedVisibility(
                                     visible = selected,
                                     enter = expandHorizontally(
                                         animationSpec = tween(250, easing = FastOutSlowInEasing),
@@ -564,7 +492,6 @@ private fun FloatingBottomBarMaterial(
                                 }
                             }
                         }
-                    }
                     }
                 }
             }

@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.DrawScope
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -33,20 +33,6 @@ fun rememberBlurBackdrop(enableBlur: Boolean, backgroundColor: Color): LayerBack
     return rememberLayerBackdrop(backgroundColor = backgroundColor)
 }
 
-/**
- * Capture with an extra underlay sampled behind the content (e.g. the Minimal
- * wallpaper ground), so consumers sampling this backdrop blur the ground too
- * without clearing the captured layer with an opaque color.
- */
-@Composable
-fun rememberBlurBackdrop(
-    enableBlur: Boolean,
-    backgroundColor: Color,
-    onDrawUnderlay: DrawScope.() -> Unit,
-): LayerBackdrop? {
-    if (!enableBlur || !isRuntimeShaderSupported()) return null
-    return rememberLayerBackdrop(backgroundColor = backgroundColor, onDrawUnderlay = onDrawUnderlay)
-}
 
 /**
  * Frosted-glass backdrop ground: the same recipe as the Miuix glass dock —

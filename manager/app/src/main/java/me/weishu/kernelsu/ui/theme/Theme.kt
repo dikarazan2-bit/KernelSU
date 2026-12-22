@@ -11,6 +11,9 @@ import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.util.LocalPageBackdrop
+import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import me.weishu.kernelsu.ui.util.LocalScrollAnimation
 import me.weishu.kernelsu.ui.util.LocalShowSwitchIcon
 import android.graphics.ImageDecoder
@@ -215,30 +218,29 @@ fun KernelSUTheme(
                         appSettings = appSettings,
                         minimal = true,
                         content = {
-                            // Ground first (theme-aware: light, dark or pure
-                            // black), then the wallpaper as an ambient backdrop
-                            // under a themed scrim. Screens stay transparent so
-                            // everything here shows through, while cards are
-                            // opaque and flat on top of it.
+                            // Capture only the stationary wallpaper, not each frame of a tab change.
+                            val backdrop = rememberBlurBackdrop(
+                                enableBlur = bitmap != null && LocalEnableBlur.current,
+                                backgroundColor = MaterialTheme.colorScheme.background,
+                            )
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(MaterialTheme.colorScheme.background)
                             ) {
                                 if (bitmap != null) {
-                                    Image(
-                                        bitmap = bitmap,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(minimalScrimColor(stronger = false))
-                                    )
+                                    val ground = if (backdrop == null) Modifier else Modifier.layerBackdrop(backdrop)
+                                    Box(ground.matchParentSize()) {
+                                        Image(
+                                            bitmap = bitmap,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(Modifier.fillMaxSize().background(minimalScrimColor(stronger = false)))
+                                    }
                                 }
-                                content()
+                                CompositionLocalProvider(LocalPageBackdrop provides backdrop, content = content)
                             }
                         }
                     )

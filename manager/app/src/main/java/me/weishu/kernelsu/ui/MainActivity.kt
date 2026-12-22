@@ -16,6 +16,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,8 +44,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -61,10 +64,9 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.constrainWidth
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -140,8 +142,6 @@ import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
 import me.weishu.kernelsu.ui.theme.LocalEnableModuleUpdateBadge
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
 import me.weishu.kernelsu.ui.theme.LocalMinimalWallpaper
-import me.weishu.kernelsu.ui.theme.LocalMinimalWallpaperBitmap
-import me.weishu.kernelsu.ui.theme.minimalScrimColor
 import me.weishu.kernelsu.ui.theme.MinimalTabBackground
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.LocalScrollAnimation
@@ -462,17 +462,22 @@ fun MainScreen(
             else -> null
         }
     }
+    val minimal = uiMode == UiMode.Minimal
     val scrollAnimation = LocalScrollAnimation.current
-    val pagerState = rememberPagerState(
-        initialPage = if (isFullFeatured) initialPage else 0,
-        pageCount = { if (isFullFeatured) MainPagerConfig.PAGE_COUNT else 1 },
-    )
+    // Minimal's crossfade does not move the pager. Re-enter swipe mode on the saved tab.
+    val pagerState = key(minimal && !scrollAnimation, isFullFeatured) {
+        rememberPagerState(
+            initialPage = if (isFullFeatured) initialPage else 0,
+            pageCount = { if (isFullFeatured) MainPagerConfig.PAGE_COUNT else 1 },
+        )
+    }
     val mainPagerState = rememberMainPagerState(
         pagerState = pagerState,
-        initialPage = initialPage,
+        initialPage = if (isFullFeatured) initialPage else 0,
         animatePageChanges = { glassRailState?.let { !it.expanded } ?: !useNavigationRail },
     )
     mainPagerState.usePager = scrollAnimation
+    mainPagerState.directLongJumps = minimal
     // Pager interception is only available while the scrollable pager is enabled.
     val pagerMode = if (scrollAnimation) {
         PagerInterceptionMode.entries.getOrElse(pagerInterceptionMode) {
@@ -522,42 +527,10 @@ fun MainScreen(
         UiMode.Miuix -> MiuixTheme.colorScheme.surface
     }
     val blurBackdrop = rememberBlurBackdrop(uiMode == UiMode.Miuix && enableBlur && !useNavigationRail && !enableFloatingBottomBar)
-    val minimalWallpaper = LocalMinimalWallpaperBitmap.current
-    val minimalBackground = MaterialTheme.colorScheme.background
-    val minimalScrim = minimalScrimColor(stronger = false)
-    // Transparent clear + wallpaper underlay: a plain opaque surface clear hid the
-    // Minimal wallpaper behind the pager pages (see f2994781), while the dock still
-    // needs to sample the wallpaper (blurred) under its frost.
-    val minimalBackdrop = rememberBlurBackdrop(
-        enableBlur = uiMode == UiMode.Minimal && enableBlur && !useNavigationRail,
-        backgroundColor = Color.Transparent,
-        onDrawUnderlay = {
-            drawRect(minimalBackground)
-            val bitmap = minimalWallpaper
-            if (bitmap != null && size.width > 0f && size.height > 0f) {
-                val scale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
-                val scaledWidth = bitmap.width * scale
-                val scaledHeight = bitmap.height * scale
-                withTransform({
-                    translate((size.width - scaledWidth) / 2f, (size.height - scaledHeight) / 2f)
-                    scale(scale, scale, Offset.Zero)
-                }) {
-                    drawImage(bitmap)
-                }
-                drawRect(minimalScrim)
-            }
-        },
-    )
-
     val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
 
     val settledPage = mainPagerState.pagerState.settledPage
-    LaunchedEffect(settledPage) {
-        onPageChanged(settledPage)
-    }
-
-    val currentPage = mainPagerState.pagerState.currentPage
-    LaunchedEffect(currentPage) {
+    LaunchedEffect(pagerState, pagerState.currentPage) {
         mainPagerState.syncPage()
     }
 
@@ -569,38 +542,30 @@ fun MainScreen(
 
     CompositionLocalProvider(
         LocalMainPagerState provides mainPagerState,
-        LocalPageBackdrop provides minimalBackdrop,
     ) {
         val contentReady = rememberContentReady()
         val pagerFlingBehavior = flingBehavior(
             state = mainPagerState.pagerState,
             snapAnimationSpec = PagerNavigationSpringSpec,
         )
-        val minimal = uiMode == UiMode.Minimal
-        // Keep swipe neighbours warm without composing distant tools and their effects.
-        val preloadPages = when {
-            !contentReady -> 0
-            minimal -> 1
-            else -> 3
-        }
-        val useFadePager = !scrollAnimation && uiMode != UiMode.Miuix
+        // Do not start kernel tools just because an adjacent tab became visible.
+        val preloadPages = if (contentReady && !minimal) 3 else 0
+        val useFadePager = !scrollAnimation && uiMode == UiMode.Material
         val fadeAlpha = remember { Animatable(1f) }
         val selectedPage = mainPagerState.selectedPage
-        LaunchedEffect(selectedPage, useFadePager, minimal) {
+        LaunchedEffect(selectedPage, useFadePager) {
             if (!useFadePager) {
                 if (fadeAlpha.value != 1f) fadeAlpha.snapTo(1f)
                 return@LaunchedEffect
             }
             if (mainPagerState.pagerState.currentPage != selectedPage) {
-                val exit = if (minimal) tween<Float>(90, easing = FastOutLinearInEasing) else tween<Float>(140)
-                fadeAlpha.animateTo(0f, exit)
-                mainPagerState.pagerState.scrollToPage(selectedPage)
-                if (!minimal) withFrameNanos { }
+                fadeAlpha.animateTo(0f, tween(140))
+                pagerState.scrollToPage(selectedPage)
+                withFrameNanos { }
             }
             // A rapid reselect can cancel the exit halfway through. Resume from that alpha.
             if (fadeAlpha.value != 1f) {
-                val enter = if (minimal) tween<Float>(160, easing = LinearOutSlowInEasing) else tween<Float>(200)
-                fadeAlpha.animateTo(1f, enter)
+                fadeAlpha.animateTo(1f, tween(200))
             }
         }
         val pagerContent = @Composable { bottomInnerPadding: Dp ->
@@ -608,11 +573,31 @@ fun MainScreen(
             val mainModifier = Modifier
                 .then(if (uiMode == UiMode.Miuix && enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier)
 
-            val pagerBackdrop = minimalBackdrop ?: blurBackdrop
-            Box(modifier = if (pagerBackdrop != null) Modifier.layerBackdrop(pagerBackdrop) else Modifier) {
-                if (scrollAnimation) {
+            Box(modifier = if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
+                if (minimal && !scrollAnimation) {
+                    val pages = rememberSaveableStateHolder()
+                    val lift = with(LocalDensity.current) { 6.dp.roundToPx() }
+                    AnimatedContent(
+                        targetState = selectedPage,
+                        transitionSpec = {
+                            val enter = fadeIn(tween(180, easing = LinearOutSlowInEasing)) +
+                                slideInVertically(tween(180, easing = LinearOutSlowInEasing)) { lift }
+                            enter togetherWith fadeOut(tween(110, easing = FastOutLinearInEasing))
+                        },
+                        label = "MinimalTabTransition",
+                    ) { page ->
+                        pages.SaveableStateProvider(page) {
+                            MainPage(page, navController, bottomInnerPadding, moduleViewModel, isCurrentPage = page == selectedPage)
+                        }
+                    }
+                } else if (scrollAnimation) {
+                    val jumpModifier = if (!minimal) Modifier else Modifier.graphicsLayer {
+                        val remaining = mainPagerState.jumpRemaining
+                        alpha = 1f - 0.25f * remaining
+                        translationY = 6.dp.toPx() * remaining
+                    }
                     HorizontalPager(
-                        modifier = Modifier
+                        modifier = jumpModifier
                             .then(if (uiMode == UiMode.Miuix) Modifier.focusRestorer() else Modifier)
                             .pagerGestureOverride(
                                 pagerState = mainPagerState.pagerState,
@@ -815,7 +800,7 @@ private fun MainScreenBackHandler(
     mainState: MainPagerState,
     navController: Navigator,
 ) {
-    val isPagerBackHandlerEnabled by remember {
+    val isPagerBackHandlerEnabled by remember(mainState, navController) {
         derivedStateOf {
             navController.current() is Route.Main && navController.backStackSize() == 1 && mainState.selectedPage != 0
         }

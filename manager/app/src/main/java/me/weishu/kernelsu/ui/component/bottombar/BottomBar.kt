@@ -1,6 +1,12 @@
 package me.weishu.kernelsu.ui.component.bottombar
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlinx.coroutines.CoroutineStart
+import kotlin.math.abs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -48,6 +54,10 @@ class MainPagerState(
 
     var usePager by mutableStateOf(true)
 
+    var directLongJumps = false
+    var jumpRemaining by mutableFloatStateOf(0f)
+        private set
+
     private var navJob: Job? = null
 
     fun animateToPage(targetIndex: Int) {
@@ -64,16 +74,26 @@ class MainPagerState(
 
         isNavigating = true
 
-        navJob = coroutineScope.launch {
+        navJob = coroutineScope.launch(start = CoroutineStart.LAZY) {
             val myJob = coroutineContext.job
             try {
-                if (animatePageChanges()) {
+                jumpRemaining = 0f
+                if (directLongJumps && abs(targetIndex - pagerState.currentPage) > 1) {
+                    // A dock tap should not scroll through or initialize intermediate tools.
+                    jumpRemaining = 1f
+                    pagerState.scrollToPage(targetIndex)
+                    isNavigating = false
+                    animate(1f, 0f, animationSpec = tween(180, easing = LinearOutSlowInEasing)) { value, _ ->
+                        jumpRemaining = value
+                    }
+                } else if (animatePageChanges()) {
                     pagerState.springAnimateToPage(targetIndex)
                 } else {
                     pagerState.scrollToPage(targetIndex)
                 }
             } finally {
                 if (navJob == myJob) {
+                    jumpRemaining = 0f
                     isNavigating = false
                     if (pagerState.currentPage != targetIndex) {
                         selectedPage = pagerState.currentPage
@@ -81,6 +101,7 @@ class MainPagerState(
                 }
             }
         }
+        navJob?.start()
     }
 
     fun syncPage() {
