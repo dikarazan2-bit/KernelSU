@@ -42,10 +42,10 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,6 +70,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,22 +82,12 @@ import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.LocalKernelTool
 import me.weishu.kernelsu.ui.component.bottombar.RegisterTabReselect
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
+import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopup
 import me.weishu.kernelsu.ui.navigation3.Navigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.theme.LocalAppIconMode
 
-/**
- * Flat Minimal dashboard.
- *
- * Layout rules that keep it lined up:
- *  - every block is a full-width card inside one 16dp gutter,
- *  - the quick grid is a real 2-column grid with equal cell heights,
- *  - inside a card, rows share one 16dp leading icon column and one text column,
- *    so labels, values and chevrons align across the whole screen,
- *  - card padding is 16dp everywhere and vertical rhythm is 12dp between cards.
- */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun HomePagerMinimal(
     state: HomeUiState,
@@ -109,7 +101,7 @@ fun HomePagerMinimal(
         scrollState.animateScrollTo(0)
     }
 
-    Scaffold(
+    ExpressiveScaffold(
         containerColor = Color.Transparent,
         // The Minimal home ground is the wallpaper backdrop painted by the theme, so
         // the Scaffold itself is transparent. A transparent container resolves to no
@@ -130,7 +122,7 @@ fun HomePagerMinimal(
             modifier = Modifier
                 .padding(innerPadding)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             MinimalStatusCard(state = state, actions = actions)
@@ -139,7 +131,7 @@ fun HomePagerMinimal(
             }
             MinimalQuickGrid(state = state, actions = actions)
             MinimalSpecsCard(state = state)
-            MinimalFooter(actions = actions)
+            MinimalCard(modifier = Modifier.fillMaxWidth()) { MinimalFooter(actions = actions) }
 
             Spacer(
                 Modifier.height(
@@ -300,58 +292,60 @@ private fun MinimalStatusCard(
             }
         } else null,
     ) {
+        val wash = remember(statusColor) {
+            Brush.linearGradient(listOf(statusColor.copy(alpha = 0.14f), Color.Transparent))
+        }
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth().background(wash).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(statusColor)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = statusColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = if (state.ksuVersion == null) {
-                        stringResource(R.string.home_click_to_install)
-                    } else {
-                        state.appName
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (versionText != null) {
+                    modifier = Modifier.size(52.dp).background(statusColor.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = when {
+                            state.ksuVersion == null -> Icons.Rounded.SystemUpdate
+                            state.isLateLoadMode -> Icons.Rounded.Security
+                            !state.isRootAvailable -> Icons.Rounded.Warning
+                            else -> Icons.Rounded.CheckCircle
+                        },
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = versionText,
+                        text = statusText,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColor,
+                    )
+                    Text(
+                        text = versionText ?: stringResource(R.string.home_click_to_install),
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.home_manager_version) + " " + state.systemInfo.managerVersion,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = stringResource(R.string.home_manager_version) + " " + state.systemInfo.managerVersion,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (!state.isLateLoadMode) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
-            if (state.showRootWarning) {
+            // Otherwise the headline already reports the root failure.
+            if (state.showRootWarning && state.isLateLoadMode) {
                 MinimalNoticeRow(
                     icon = Icons.Rounded.Warning,
                     text = stringResource(R.string.grant_root_failed),
@@ -577,40 +571,51 @@ private fun MinimalTile(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val iconTint = if (accent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val iconTint = when {
+        accent -> MaterialTheme.colorScheme.onErrorContainer
+        value == null -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.primary
+    }
 
     Surface(
         shape = MaterialTheme.shapes.large,
         color = container,
         contentColor = content,
-        modifier = modifier.clickable {
+        modifier = modifier,
+        onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
             onClick()
         },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier.size(36.dp).background(iconTint.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.weight(1f))
                 if (value != null) {
-                    Spacer(Modifier.weight(1f))
                     Text(
                         text = value,
                         style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = content,
                         maxLines = 1,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = supporting,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
@@ -664,8 +669,10 @@ private fun MinimalSpecsCard(state: HomeUiState) {
                 text = stringResource(R.string.bento_device_specs),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 4.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Spacer(Modifier.height(6.dp))
             MinimalSpecRow(Icons.Rounded.Smartphone, stringResource(R.string.home_device_model), modelText)
             MinimalSpecRow(Icons.Rounded.DeveloperBoard, stringResource(R.string.home_kernel), info.kernelVersion)
             MinimalSpecRow(
@@ -698,7 +705,6 @@ private fun MinimalSpecsCard(state: HomeUiState) {
     }
 }
 
-/** One row on the shared 24dp icon / 12dp gap / text grid. */
 @Composable
 private fun MinimalSpecRow(
     icon: ImageVector,
@@ -708,13 +714,13 @@ private fun MinimalSpecRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(12.dp))
@@ -764,7 +770,7 @@ private fun MinimalFooterLink(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
