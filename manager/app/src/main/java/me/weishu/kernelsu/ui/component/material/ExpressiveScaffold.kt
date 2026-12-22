@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
@@ -97,17 +98,23 @@ private fun minimalHeaderBackground(): Modifier {
 @Composable
 private fun MinimalViewport(insets: PaddingValues, content: @Composable (PaddingValues) -> Unit) {
     // Defer the collapsing bar's changing height to layout, not recomposition.
-    val header = remember(insets) {
+    // Keep the content centered even with a cutout or navigation bar on just one side.
+    val frame = remember(insets) {
         object : PaddingValues by PaddingValues(0.dp) {
+            private fun side(direction: LayoutDirection) = maxOf(
+                insets.calculateLeftPadding(direction), insets.calculateRightPadding(direction),
+            )
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection) = side(layoutDirection)
+            override fun calculateRightPadding(layoutDirection: LayoutDirection) = side(layoutDirection)
             override fun calculateTopPadding() = insets.calculateTopPadding()
         }
     }
     val remaining = remember(insets) {
-        object : PaddingValues by insets {
-            override fun calculateTopPadding() = 0.dp
+        object : PaddingValues by PaddingValues(0.dp) {
+            override fun calculateBottomPadding() = insets.calculateBottomPadding()
         }
     }
-    Box(Modifier.padding(header).consumeWindowInsets(header).clipToBounds()) {
+    Box(Modifier.padding(frame).consumeWindowInsets(frame).clipToBounds()) {
         content(remaining)
     }
 }
@@ -139,10 +146,11 @@ fun SectionHeader(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val topGap = if (LocalUiMode.current == UiMode.Minimal) 8.dp else 20.dp
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = topGap, bottom = 8.dp),
     )
 }

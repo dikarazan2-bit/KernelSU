@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.constrainWidth
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -142,6 +144,8 @@ import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
 import me.weishu.kernelsu.ui.theme.LocalEnableModuleUpdateBadge
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
 import me.weishu.kernelsu.ui.theme.LocalMinimalWallpaper
+import me.weishu.kernelsu.ui.theme.LocalMinimalWallpaperBitmap
+import me.weishu.kernelsu.ui.theme.minimalScrimColor
 import me.weishu.kernelsu.ui.theme.MinimalTabBackground
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.LocalScrollAnimation
@@ -527,6 +531,33 @@ fun MainScreen(
         UiMode.Miuix -> MiuixTheme.colorScheme.surface
     }
     val blurBackdrop = rememberBlurBackdrop(uiMode == UiMode.Miuix && enableBlur && !useNavigationRail && !enableFloatingBottomBar)
+    val minimalWallpaper = LocalMinimalWallpaperBitmap.current
+    val minimalBackground = MaterialTheme.colorScheme.background
+    val minimalScrim = minimalScrimColor(stronger = false)
+    // Transparent clear + wallpaper underlay: a plain opaque surface clear hid the
+    // Minimal wallpaper behind the pager pages (see f2994781), while the dock still
+    // needs to sample the wallpaper (blurred) under its frost.
+    val minimalBackdrop = rememberBlurBackdrop(
+        enableBlur = minimal && isFullFeatured && enableBlur && !useNavigationRail,
+        backgroundColor = Color.Transparent,
+        onDrawUnderlay = {
+            drawRect(minimalBackground)
+            val bitmap = minimalWallpaper
+            if (bitmap != null && size.width > 0f && size.height > 0f) {
+                val scale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
+                val scaledWidth = bitmap.width * scale
+                val scaledHeight = bitmap.height * scale
+                withTransform({
+                    translate((size.width - scaledWidth) / 2f, (size.height - scaledHeight) / 2f)
+                    scale(scale, scale, Offset.Zero)
+                }) {
+                    drawImage(bitmap)
+                }
+                drawRect(minimalScrim)
+            }
+        },
+    )
+
     val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
 
     val settledPage = mainPagerState.pagerState.settledPage
@@ -542,6 +573,7 @@ fun MainScreen(
 
     CompositionLocalProvider(
         LocalMainPagerState provides mainPagerState,
+        LocalPageBackdrop provides minimalBackdrop,
     ) {
         val contentReady = rememberContentReady()
         val pagerFlingBehavior = flingBehavior(
@@ -573,7 +605,8 @@ fun MainScreen(
             val mainModifier = Modifier
                 .then(if (uiMode == UiMode.Miuix && enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier)
 
-            Box(modifier = if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
+            val pagerBackdrop = minimalBackdrop ?: blurBackdrop
+            Box(modifier = if (pagerBackdrop != null) Modifier.layerBackdrop(pagerBackdrop) else Modifier) {
                 if (minimal && !scrollAnimation) {
                     val pages = rememberSaveableStateHolder()
                     val lift = with(LocalDensity.current) { 6.dp.roundToPx() }
@@ -786,8 +819,8 @@ fun MainPage(
         2 -> when (LocalKernelTool.current) {
             KernelTool.Tuning -> TuningScreen(isRootTab = true, bottomInnerPadding = bottomInnerPadding)
             KernelTool.Payload -> PayloadScreen(isRootTab = true, bottomInnerPadding = bottomInnerPadding)
-            KernelTool.Dmesg -> DmesgScreen(isRootTab = true)
-            KernelTool.Kallsyms -> KallsymsScreen(isRootTab = true)
+            KernelTool.Dmesg -> DmesgScreen(isRootTab = true, bottomInnerPadding = bottomInnerPadding)
+            KernelTool.Kallsyms -> KallsymsScreen(isRootTab = true, bottomInnerPadding = bottomInnerPadding)
             KernelTool.KernelModule -> KernelModuleScreen(isRootTab = true, bottomInnerPadding = bottomInnerPadding)
         }
         3 -> ModulePager(bottomInnerPadding, isCurrentPage, moduleViewModel)

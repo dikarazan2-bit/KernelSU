@@ -98,7 +98,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
-fun DmesgScreen(isRootTab: Boolean = false) {
+fun DmesgScreen(isRootTab: Boolean = false, bottomInnerPadding: Dp = 0.dp) {
     val viewModel = viewModel<DmesgViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -128,6 +128,7 @@ fun DmesgScreen(isRootTab: Boolean = false) {
             context = context,
             navigator = navigator,
             isRootTab = isRootTab,
+            bottomInnerPadding = bottomInnerPadding,
         )
     }
 }
@@ -428,6 +429,7 @@ fun DmesgScreenMaterial(
     context: Context,
     navigator: Navigator,
     isRootTab: Boolean = false,
+    bottomInnerPadding: Dp = 0.dp,
 ) {
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
@@ -583,6 +585,9 @@ fun DmesgScreenMaterial(
             listState = listState,
             scrollBehavior = scrollBehavior,
             innerPadding = innerPadding,
+            bottomPadding = if (isMinimal) {
+                maxOf(bottomInnerPadding, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+            } else 0.dp,
             professional = uiState.professionalDisplay,
         )
     }

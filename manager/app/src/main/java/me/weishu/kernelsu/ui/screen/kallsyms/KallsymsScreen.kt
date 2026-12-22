@@ -68,7 +68,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
-fun KallsymsScreen(isRootTab: Boolean = false) {
+fun KallsymsScreen(isRootTab: Boolean = false, bottomInnerPadding: Dp = 0.dp) {
     val viewModel = viewModel<KallsymsViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -76,7 +76,7 @@ fun KallsymsScreen(isRootTab: Boolean = false) {
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> KallsymsScreenMiuix(uiState, viewModel::setSearchQuery, context, navigator, isRootTab)
-        UiMode.Material, UiMode.Minimal -> KallsymsScreenMaterial(uiState, viewModel::setSearchQuery, context, navigator, isRootTab)
+        UiMode.Material, UiMode.Minimal -> KallsymsScreenMaterial(uiState, viewModel::setSearchQuery, context, navigator, isRootTab, bottomInnerPadding)
     }
 }
 
@@ -243,6 +243,7 @@ fun KallsymsScreenMaterial(
     context: Context,
     navigator: Navigator,
     isRootTab: Boolean = false,
+    bottomInnerPadding: Dp = 0.dp,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -330,6 +331,9 @@ fun KallsymsScreenMaterial(
             listState = listState,
             scrollBehavior = scrollBehavior,
             innerPadding = innerPadding,
+            bottomPadding = if (isMinimal) {
+                maxOf(bottomInnerPadding, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+            } else 0.dp,
         )
     }
 }

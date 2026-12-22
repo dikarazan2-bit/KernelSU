@@ -106,6 +106,7 @@ fun TuningScreenMaterial(
     val layoutDirection = LocalLayoutDirection.current
     val listState = rememberLazyListState()
     val isMinimal = LocalUiMode.current == UiMode.Minimal
+    val groupGap = if (isMinimal) 12.dp else 13.dp
 
     if (isRootTab) {
         RegisterTabReselect(2) { listState.animateScrollToItem(0) }
@@ -157,7 +158,7 @@ fun TuningScreenMaterial(
             // ---- PERSISTENCE ----
             item {
                 SegmentedColumn(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 13.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = groupGap),
                 ) {
                     item {
                         SegmentedSwitchItem(
@@ -184,7 +185,7 @@ fun TuningScreenMaterial(
             item { SectionHeader(stringResource(R.string.tuning_section_thermals)) }
             item {
                 SegmentedColumn(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = groupGap),
                 ) {
                     item {
                         val thermalName = state.profiles.firstOrNull { it.index == state.thermalCurrent }?.name
@@ -329,7 +330,7 @@ fun TuningScreenMaterial(
                 item { SectionHeader("Memory Management") }
                 item {
                     SegmentedColumn(
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = groupGap),
                     ) {
                         if (state.memory.swappinessSupported) {
                             item {
@@ -442,7 +443,7 @@ fun TuningScreenMaterial(
                 item { SectionHeader("zRAM") }
                 item {
                     SegmentedColumn(
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = groupGap),
                     ) {
                         // Swap state
                         item {
@@ -506,7 +507,7 @@ fun TuningScreenMaterial(
                 item { SubHeader(stringResource(R.string.tuning_section_fakedreamers)) }
                 item {
                     SegmentedColumn(
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = groupGap),
                     ) {
                         if (state.scheduler.peltMultiplierSupported) {
                             item {
@@ -616,7 +617,7 @@ fun TuningScreenMaterial(
                             TonalCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 13.dp),
+                                    .padding(start = 16.dp, end = 16.dp, top = if (isMinimal) 0.dp else 8.dp, bottom = groupGap),
                                 shape = RoundedCornerShape(16.dp),
                             ) {
                                 Text(
@@ -681,7 +682,7 @@ fun TuningScreenMaterial(
                 item { SectionHeader("Networking") }
                 item {
                     SegmentedColumn(
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = groupGap),
                     ) {
                         if (state.network.tcpSupported) {
                             item {
@@ -722,7 +723,7 @@ fun TuningScreenMaterial(
             item { SectionHeader(stringResource(R.string.tuning_section_misc)) }
             item {
                 SegmentedColumn(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = groupGap),
                 ) {
                     item {
                         SegmentedItemContainer {
@@ -753,7 +754,7 @@ fun TuningScreenMaterial(
             }
             item {
                 SegmentedColumn(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = groupGap),
                 ) {
                     item {
                         SegmentedItemContainer {
@@ -777,6 +778,7 @@ fun TuningScreenMaterial(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                                     text = state.densityOverride?.let { override ->
                                         stringResource(
                                             R.string.tuning_pixel_density_override,
@@ -858,6 +860,7 @@ private fun TuningValueRow(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
+        Spacer(Modifier.width(8.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
@@ -912,6 +915,7 @@ private fun IntSliderItem(
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = formatter(dragValue.roundToInt()),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1052,6 +1056,7 @@ private fun MemoryMonitorEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1086,6 +1091,7 @@ private fun CpuMonitorEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1120,6 +1126,7 @@ private fun GpuMonitorEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1154,6 +1161,7 @@ private fun WakeLockMonitorEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1188,6 +1196,7 @@ private fun PerfTopEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1222,6 +1231,7 @@ private fun BatteryEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1256,6 +1266,7 @@ private fun ColorCalibrationEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1297,6 +1308,7 @@ private fun PerAppThermalEntry(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1331,6 +1343,7 @@ private fun ThermalEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -1373,6 +1386,7 @@ private fun TuningDocsEntry(onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
