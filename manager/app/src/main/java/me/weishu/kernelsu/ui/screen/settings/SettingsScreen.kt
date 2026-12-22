@@ -4,11 +4,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -29,25 +25,17 @@ fun SettingPager(
     isCurrentPage: Boolean = true,
 ) {
     val context = LocalContext.current
-    val viewModel = viewModel<SettingsViewModel>()
+    val viewModel = viewModel { SettingsViewModel(refreshOnInit = false) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val latestIsCurrentPage by rememberUpdatedState(isCurrentPage)
-    val initialResumeHandled = rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(isCurrentPage) {
-        if (isCurrentPage) {
-            viewModel.refresh()
-        }
-    }
     val webUILauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { }
 
-    LifecycleResumeEffect(Unit) {
-        if (initialResumeHandled.value && latestIsCurrentPage) {
+    LifecycleResumeEffect(isCurrentPage) {
+        if (isCurrentPage) {
             viewModel.refresh()
         }
-        initialResumeHandled.value = true
         onPauseOrDispose { }
     }
 

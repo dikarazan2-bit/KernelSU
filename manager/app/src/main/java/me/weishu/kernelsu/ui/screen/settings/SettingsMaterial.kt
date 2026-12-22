@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import me.weishu.kernelsu.ui.component.bottombar.RegisterTabReselect
@@ -93,9 +95,11 @@ fun SettingPagerMaterial(
         onDismissRequest = { showUninstallDialog.value = false }
     )
 
-    val scrollState = rememberScrollState()
-    RegisterTabReselect(4) {
-        scrollState.animateScrollTo(0)
+    if (showBottomSheet) {
+        SendLogBottomSheet(
+            onDismiss = { showBottomSheet = false },
+            snackbarHostState = snackBarHost,
+        )
     }
 
     ExpressiveScaffold(
@@ -106,12 +110,11 @@ fun SettingPagerMaterial(
         snackbarHost = { SnackBarHost(hostState = snackBarHost, modifier = Modifier.padding(bottom = bottomInnerPadding)) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .padding(paddingValues)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(scrollState)
-        ) {
+        val modifier = Modifier
+            .padding(paddingValues)
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+
+        val updates: @Composable () -> Unit = {
             KsuIsValid {
                 SectionHeader(stringResource(R.string.settings_section_updates))
                 SegmentedColumn(
@@ -165,7 +168,9 @@ fun SettingPagerMaterial(
                     )
                 )
             }
+        }
 
+        val appearance: @Composable () -> Unit = {
             SectionHeader(stringResource(R.string.settings_section_appearance))
             SegmentedColumn(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
@@ -208,7 +213,9 @@ fun SettingPagerMaterial(
                     }
                 }
             )
+        }
 
+        val profiles: @Composable () -> Unit = {
             val profileTemplate = stringResource(id = R.string.settings_profile_template)
             KsuIsValid {
                 SegmentedColumn(
@@ -229,7 +236,9 @@ fun SettingPagerMaterial(
                     }
                 )
             }
+        }
 
+        val webUi: @Composable () -> Unit = {
             if (uiState.isToolkitInstalled || uiState.isKpatchNextInstalled) KsuIsValid {
                 SegmentedColumn(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
@@ -279,7 +288,9 @@ fun SettingPagerMaterial(
                     }
                 )
             }
+        }
 
+        val features: @Composable () -> Unit = {
             SectionHeader(stringResource(R.string.settings_section_features))
             KsuIsValid {
                 val suCompatModeItems = listOf(
@@ -424,7 +435,11 @@ fun SettingPagerMaterial(
                         },
                     )
                 )
+            }
+        }
 
+        val moduleDefaults: @Composable () -> Unit = {
+            KsuIsValid {
                 SegmentedColumn(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                     content = listOf(
@@ -459,7 +474,9 @@ fun SettingPagerMaterial(
                     )
                 )
             }
+        }
 
+        val uninstallSection: @Composable () -> Unit = {
             if (uiState.isLkmMode) {
                 SegmentedColumn(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
@@ -476,7 +493,9 @@ fun SettingPagerMaterial(
                     )
                 )
             }
+        }
 
+        val about: @Composable () -> Unit = {
             SectionHeader(stringResource(R.string.settings_section_about))
             SegmentedColumn(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
@@ -509,14 +528,35 @@ fun SettingPagerMaterial(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
-
-            if (showBottomSheet) {
-                SendLogBottomSheet(
-                    onDismiss = { showBottomSheet = false },
-                    snackbarHostState = snackBarHost,
-                )
-            }
             Spacer(modifier = Modifier.height(bottomInnerPadding))
+        }
+
+        if (isMinimal) {
+            val listState = rememberLazyListState()
+            RegisterTabReselect(4) { listState.animateScrollToItem(0) }
+            LazyColumn(modifier = modifier, state = listState) {
+                item(key = "updates") { updates() }
+                item(key = "appearance") { appearance() }
+                item(key = "profiles") { profiles() }
+                item(key = "webUi") { webUi() }
+                item(key = "features") { features() }
+                item(key = "moduleDefaults") { moduleDefaults() }
+                item(key = "uninstall") { uninstallSection() }
+                item(key = "about") { about() }
+            }
+        } else {
+            val scrollState = rememberScrollState()
+            RegisterTabReselect(4) { scrollState.animateScrollTo(0) }
+            Column(modifier = modifier.verticalScroll(scrollState)) {
+                updates()
+                appearance()
+                profiles()
+                webUi()
+                features()
+                moduleDefaults()
+                uninstallSection()
+                about()
+            }
         }
     }
 }
