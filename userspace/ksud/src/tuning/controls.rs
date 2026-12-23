@@ -25,10 +25,24 @@ fn forget(name: &str) -> Result<()> {
 }
 
 pub(super) fn write_verified(node: &Path, value: i32) -> Result<()> {
+    write_verified_mode(node, value, false)
+}
+
+/// Unlock (644), write, re-lock (444) around the write when `lock` is set
+/// (thermal node: stops the vendor HAL undoing the value).
+pub(super) fn write_verified_mode(node: &Path, value: i32, lock: bool) -> Result<()> {
     if read_i32(node) == Some(value) {
         return Ok(());
     }
-    fs::write(node, value.to_string()).with_context(|| format!("write {}", node.display()))?;
+    if lock {
+        let _ = fs::set_permissions(node, fs::Permissions::from_mode(0o644));
+    }
+    let written = fs::write(node, value.to_string())
+        .with_context(|| format!("write {}", node.display()));
+    if lock {
+        let _ = fs::set_permissions(node, fs::Permissions::from_mode(0o444));
+    }
+    written?;
     ensure!(
         read_i32(node) == Some(value),
         "{} did not accept {value}",
@@ -49,26 +63,44 @@ pub(super) fn bypass(node: &Path, enabled: bool) -> Result<()> {
         "unknown input_suspend value {current}"
     );
     if !enabled {
+        // Always drive the node back to resumed: a stale/missing owner
+        // record must not leave charging suspended while reporting success.
+        write_verified(node, 0)?;
         if bypass_owned(node) {
-            write_verified(node, 0)?;
             forget(BYPASS_OWNER)?;
         }
         return Ok(());
     }
     if current == 1 {
-        ensure!(
-            bypass_owned(node),
-            "input already suspended by another controller"
-        );
-        return Ok(());
+        if bypass_owned(node) {
+            return Ok(());
+        }
+        // Suspended by someone else, but the user explicitly asked for
+        // bypass: adopt ownership instead of erroring out (the manager
+        // reconciles this as the toggle "bouncing back" to off).
+        warn!("input already suspended; adopting bypass ownership");
     }
     let data = format!("{}\n{}", boot_id()?, node.display());
-    write_verified(node, 1)?;
+    if current == 0 {
+        write_verified(node, 1)?;
+    }
     if let Err(err) = config::replace(&config_path().with_file_name(BYPASS_OWNER), &data) {
-        write_verified(node, 0).context("cannot undo unrecorded bypass")?;
+        if current == 0 {
+            write_verified(node, 0).context("cannot undo unrecorded bypass")?;
+        }
         return Err(err);
     }
     Ok(())
+}
+
+fn write_thermal(node: &Path, value: i32) -> Result<()> {
+    // Vendor HAL owns this node; relabel + unlock around the write so it
+    // cannot immediately undo the value (pre-hardening behaviour).
+    run_helper(
+        "/system/bin/chcon",
+        &[std::ffi::OsStr::new(THERMAL_CONTEXT), node.as_os_str()],
+    );
+    write_verified_mode(node, value, true)
 }
 
 pub(super) fn set_global(node: &Path, index: i32) -> Result<()> {
@@ -77,7 +109,7 @@ pub(super) fn set_global(node: &Path, index: i32) -> Result<()> {
         index >= 0 && profile_name(index).is_some(),
         "invalid profile {index}"
     );
-    write_verified(node, index)?;
+    write_thermal(node, index)?;
     forget(THERMAL_OWNER)
 }
 
@@ -95,37 +127,49 @@ fn saved_override(node: &Path) -> Option<(i32, i32)> {
     Some((baseline.parse().ok()?, applied.parse().ok()?))
 }
 
+/// Outcome of one thermal reconciliation pass.
+#[derive(Debug, PartialEq)]
+pub(super) enum ThermalOutcome {
+    /// Node now holds the desired profile (or baseline restored).
+    Applied,
+    /// A saved override existed but the node no longer held the applied
+    /// value (vendor HAL rewrote it). Owner was forgotten; the caller
+    /// should retry so the override is re-established from the new
+    /// baseline instead of reporting success and never retrying.
+    Drifted,
+}
+
 // Hold the original baseline across A -> B, but never restore over a vendor change.
-pub(super) fn thermal(config: &Config, target: Option<i32>) -> Result<()> {
+pub(super) fn thermal(config: &Config, target: Option<i32>) -> Result<ThermalOutcome> {
     let _lock = config::lock("tuning.thermal.lock")?;
     let node = thermal_node(config).context("thermal node unavailable")?;
     let current = read_i32(&node).context("cannot read thermal profile")?;
     let baseline = match saved_override(&node) {
         Some((_, applied)) if current != applied => {
             forget(THERMAL_OWNER)?;
-            return Ok(());
+            return Ok(ThermalOutcome::Drifted);
         }
         Some((original, _)) => original,
-        None if target.is_none() => return forget(THERMAL_OWNER),
+        None if target.is_none() => return forget(THERMAL_OWNER).map(|_| ThermalOutcome::Applied),
         None => current,
     };
     let next = target.unwrap_or(baseline);
     if next == baseline {
-        write_verified(&node, baseline)?;
-        return forget(THERMAL_OWNER);
+        write_thermal(&node, baseline)?;
+        return forget(THERMAL_OWNER).map(|_| ThermalOutcome::Applied);
     }
     if next == current {
-        return Ok(());
+        return Ok(ThermalOutcome::Applied);
     }
     ensure!(baseline >= 0, "invalid thermal baseline {baseline}");
     let data = format!("{}\n{}\n{baseline}:{next}", boot_id()?, node.display());
-    write_verified(&node, next)?;
+    write_thermal(&node, next)?;
     if let Err(err) = config::replace(&config_path().with_file_name(THERMAL_OWNER), &data) {
-        write_verified(&node, current).context("cannot undo unrecorded thermal override")?;
+        write_thermal(&node, current).context("cannot undo unrecorded thermal override")?;
         return Err(err);
     }
     info!("per-app thermal profile {next} applied");
-    Ok(())
+    Ok(ThermalOutcome::Applied)
 }
 
 pub(super) fn charge_current(ua: u64) -> Result<()> {

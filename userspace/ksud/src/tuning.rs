@@ -189,6 +189,17 @@ fn write_i32_str(path: &str, value: i32) -> Result<()> {
     Ok(())
 }
 
+const THERMAL_CONTEXT: &str = "u:object_r:sysfs_thermal:s0";
+
+fn run_helper(program: &str, args: &[&std::ffi::OsStr]) {
+    let _ = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 fn cgroup_path(name: &str, file: &str) -> PathBuf {
     PathBuf::from(format!("{CGROUP_BASE}/{name}/{file}"))
 }
@@ -818,7 +829,15 @@ pub fn run_tuning_watch() -> Result<()> {
         };
         if last_target != Some(target) {
             match controls::thermal(config, target) {
-                Ok(()) => last_target = Some(target),
+                Ok(controls::ThermalOutcome::Applied) => last_target = Some(target),
+                // Node drifted from our applied value (vendor HAL): the
+                // override record was forgotten. Retry next tick from the
+                // new baseline instead of latching success forever.
+                Ok(controls::ThermalOutcome::Drifted) => {
+                    if tick % CHARGE_LIMIT_CHECK_TICKS == 0 {
+                        warn!("thermal profile drifted; re-establishing override");
+                    }
+                }
                 Err(err) => {
                     if tick % CHARGE_LIMIT_CHECK_TICKS == 0 {
                         warn!("cannot reconcile thermal profile: {err:#}");

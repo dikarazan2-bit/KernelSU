@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -182,6 +184,23 @@ class TuningViewModel : ViewModel() {
     private var pendingWrites = 0
     private var writeError: String? = null
 
+    // Per-control settling jobs. Rapid toggles of the same control cancel the
+    // pending write and reschedule 1s out, so we never push a new value into
+    // a sysfs node while the previous transition is still settling — that
+    // was the old behaviour removed by the reconcile rewrite, and its
+    // absence reads as toggles "bouncing back".
+    private val applyJobs = mutableMapOf<String, Job>()
+
+    // Bumped whenever a refresh is requested while writes are in flight; the
+    // batch-end readback consumes it, and a refresh arriving afterwards
+    // (e.g. from the QS tile) re-runs instead of being silently dropped.
+    private var refreshGeneration = 0L
+
+    // Settled by whichever completion path runs first (normal completion
+    // under the mutex, or cancellation of a still-delayed job) so
+    // pendingWrites decrements exactly once per tap.
+    private class WriteSlot { var settled = false }
+
     init {
         viewModelScope.launch {
             TuningSignal.changes.collect { refresh() }
@@ -200,12 +219,15 @@ class TuningViewModel : ViewModel() {
     }
 
     fun refresh() {
+        refreshGeneration++
         viewModelScope.launch {
             tuningMutex.withLock {
                 if (pendingWrites == 0) {
                     _uiState.value = _uiState.value.copy(errorMessage = writeError)
                     refreshInternal()
                 }
+                // else: dropped here, but the batch-end readback in apply()
+                // re-checks the generation and refreshes again if needed.
             }
         }
     }
@@ -241,26 +263,52 @@ class TuningViewModel : ViewModel() {
         if (pendingWrites == 0) _uiState.value = confirmed.copy(errorMessage = _uiState.value.errorMessage)
     }
 
-    // Enqueue immediately on Main. Never cancel a running shell write or let its
-    // readback overwrite a newer tap. Only the last queued write needs a readback.
+    // Preview immediately on Main, but settle writes per control: rapid
+    // toggles of the same control coalesce into one execution 1s after the
+    // last tap. A job cancelled before it acquires the mutex hands its
+    // pendingWrites slot to the replacing tap instead of stranding it.
     private fun apply(args: String, preview: (TuningUiState) -> TuningUiState = { it }) {
         if (pendingWrites == 0) writeError = null
-        pendingWrites++
         _uiState.value = preview(_uiState.value).copy(isApplying = true, errorMessage = writeError)
-        viewModelScope.launch {
-            tuningMutex.withLock {
-                attempt(writing = true) {
-                    if (args.startsWith("wm density ")) {
-                        densityCommand(args)
-                    } else {
-                        tuningCommand(args)
-                        if (args.startsWith("app-thermal")) TuningSignal.notifyChanged()
+        pendingWrites++
+        val key = args.substringBefore(' ')
+        val slot = WriteSlot()
+        val job = viewModelScope.launch {
+            try {
+                delay(1000L)
+                tuningMutex.withLock {
+                    attempt(writing = true) {
+                        if (args.startsWith("wm density ")) {
+                            densityCommand(args)
+                        } else {
+                            tuningCommand(args)
+                            if (args.startsWith("app-thermal")) TuningSignal.notifyChanged()
+                        }
+                    }
+                    synchronized(slot) { slot.settled = true }
+                    pendingWrites--
+                    if (pendingWrites == 0) {
+                        val generation = refreshGeneration
+                        refreshInternal()
+                        // A refresh requested mid-batch was dropped by
+                        // refresh(); if a newer one arrived during the
+                        // readback, run it now instead of losing it.
+                        if (refreshGeneration != generation) refreshInternal()
                     }
                 }
-                pendingWrites--
-                if (pendingWrites == 0) refreshInternal()
+            } catch (e: CancellationException) {
+                // Cancelled while still settling (before the mutex): settle
+                // the slot here unless the write path already did.
+                val settle = synchronized(slot) {
+                    if (slot.settled) false else { slot.settled = true; true }
+                }
+                if (settle) pendingWrites--
+                throw e
             }
         }
+        val previous = applyJobs[key]
+        if (previous != null && previous.isActive) previous.cancel()
+        applyJobs[key] = job
     }
 
     fun selectThermal(index: Int) {
