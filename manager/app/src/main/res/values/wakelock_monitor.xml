@@ -1,0 +1,30 @@
+<resources>
+    <string name="wm_toggle">Read kernel and Android counters while this screen is open. Counters keep accumulating between visits.</string>
+    <string name="wm_kernel">Kernel</string>
+    <string name="wm_since_reset">Since reset</string>
+    <string name="wm_since_boot">Since boot</string>
+    <string name="wm_lifetime">Kernel totals since boot or driver registration</string>
+    <string name="wm_sources">Sources: %1$d · Active: %2$d</string>
+    <string name="wm_apps">Apps</string>
+    <string name="wm_reasons">Wakeups</string>
+    <string name="wm_table">Kernel wakeup sources · 5 s</string>
+    <string name="wm_class">Kernel wakeup class · 5 s</string>
+    <string name="wm_proc">Legacy kernel wakelocks · 5 s</string>
+    <string name="wm_partial">Android partial wakelocks by UID and tag · 30 s</string>
+    <string name="wm_reasons_info">Android wakeup reasons · 30 s</string>
+    <string name="wm_reset">Reset all tabs</string>
+    <string name="wm_search">Search names, packages or UIDs</string>
+    <string name="wm_time">Time</string>
+    <string name="wm_count">Count</string>
+    <string name="wm_name">Name</string>
+    <string name="wm_active">Active at sample</string>
+    <string name="wm_events">Count: %1$d</string>
+    <string name="wm_started">Baseline saved. Waiting for the next sample.</string>
+    <string name="wm_quiet">No counter increases in this window.</string>
+    <string name="wm_no_matches">No matching rows. Try a different search.</string>
+    <string name="wm_kernel_missing">No readable kernel wakeup counters in this sample.</string>
+    <string name="wm_battery_missing">Android did not report usable counters for this tab. This does not mean there was no activity.</string>
+    <string name="wm_window">Since baseline: %1$s</string>
+    <string name="wm_ms">%1$d ms</string>
+    <string name="wm_ns">%1$d ns</string>
+</resources>

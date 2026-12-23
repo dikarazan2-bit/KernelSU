@@ -1,13 +1,14 @@
 package me.weishu.kernelsu.ui.screen.wakelockmonitor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -17,19 +18,20 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -39,15 +41,20 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -55,9 +62,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.data.wakelocks.WakeGroup
 import me.weishu.kernelsu.data.wakelocks.WakeLockRow
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
@@ -82,33 +88,20 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/**
- * Opt-in table of kernel wake sources.
- *
- * Nothing is sampled while the toggle is off. When it is on, the screen reads
- * one text file every 30 s, and only while it is resumed. The counters are
- * cumulative since boot, so the values shown are the growth since the toggle
- * was enabled or the table was last reset — no background service, no timer.
- */
 @Composable
 fun WakeLockMonitorScreen() {
     val viewModel = viewModel<WakeLockMonitorViewModel>()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(lifecycleOwner, state.enabled) {
-        if (!state.enabled) return@LaunchedEffect
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (isActive) {
-                viewModel.refresh()
-                delay(REFRESH_INTERVAL_MS)
-            }
-        }
+    LaunchedEffect(lifecycleOwner, viewModel) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.monitor() }
     }
 
     val callbacks = WakeLockCallbacks(
         onToggle = viewModel::setEnabled,
         onReset = viewModel::reset,
+        onRefresh = viewModel::refresh,
     )
 
     when (LocalUiMode.current) {
@@ -120,6 +113,7 @@ fun WakeLockMonitorScreen() {
 private data class WakeLockCallbacks(
     val onToggle: (Boolean) -> Unit,
     val onReset: () -> Unit,
+    val onRefresh: () -> Unit,
 )
 
 // ---------------------------------------------------------------------------
@@ -257,6 +251,29 @@ private fun WakeLockContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues,
 ) {
+    var group by rememberSaveable { mutableStateOf(WakeGroup.Kernel) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(WakeSort.Time) }
+    var sinceBoot by rememberSaveable { mutableStateOf(false) }
+    val totals = sinceBoot && group == WakeGroup.Kernel
+    val sample = state.samples[group]
+    val appNames = if (group == WakeGroup.Apps) state.appNames else emptyMap()
+    val allRows = if (totals) remember(state.kernelTotals) {
+        state.kernelTotals?.entries.orEmpty().map { (key, value) -> WakeLockRow(key, value) }
+    } else sample?.rows.orEmpty()
+    val rows = remember(allRows, query, sort, appNames) {
+        val order = when (sort) {
+            WakeSort.Time -> compareByDescending<WakeLockRow> { it.counter.ns }
+            WakeSort.Count -> compareByDescending<WakeLockRow> { it.counter.count }
+            WakeSort.Name -> compareBy<WakeLockRow> { it.name.lowercase() }
+        }
+        val term = query.trim()
+        allRows.filter { row ->
+            row.name.contains(term, ignoreCase = true) ||
+                row.uid?.let { appNames[it]?.contains(term, ignoreCase = true) } == true
+        }
+            .sortedWith(order.thenByDescending { it.counter.count }.thenBy { it.name })
+    }
     LazyColumn(modifier = modifier, contentPadding = contentPadding) {
         item {
             ToggleCard(
@@ -268,12 +285,91 @@ private fun WakeLockContent(
         }
         if (state.enabled) {
             item {
-                StatsCard(
-                    state = state,
-                    callbacks = callbacks,
-                    isMiuix = isMiuix,
-                    colors = colors,
-                )
+                WakeLockCard(isMiuix, top = 4) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Choices(WakeGroup.entries, group, colors, { it.title }) {
+                            group = it
+                            query = ""
+                        }
+                        val info = when (group) {
+                            WakeGroup.Apps -> R.string.wm_partial
+                            WakeGroup.Reasons -> R.string.wm_reasons_info
+                            WakeGroup.Kernel -> when (sample?.baseline?.snapshot?.source) {
+                                "class" -> R.string.wm_class
+                                "proc" -> R.string.wm_proc
+                                else -> R.string.wm_table
+                            }
+                        }
+                        Text(stringResource(info), color = colors.label, fontSize = 13.sp)
+                        if (group == WakeGroup.Kernel) {
+                            Choices(listOf(false, true), sinceBoot, colors, {
+                                if (it) R.string.wm_since_boot else R.string.wm_since_reset
+                            }) { sinceBoot = it }
+                        }
+                        if (sample != null) {
+                            val period = if (totals) stringResource(R.string.wm_lifetime)
+                            else stringResource(R.string.wm_window, formatDuration(sample.windowMs))
+                            Text(period, color = colors.value)
+                            if (allRows.any { it.counter.active != null }) {
+                                Text(
+                                    stringResource(R.string.wm_sources, allRows.size, allRows.count { it.counter.active == true }),
+                                    color = colors.label,
+                                )
+                            }
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            Text(
+                                stringResource(R.string.wakelocks_refresh),
+                                Modifier.clickable(!state.busy, role = Role.Button, onClick = callbacks.onRefresh).padding(12.dp),
+                                color = if (state.busy) colors.label else colors.accent,
+                            )
+                            Text(
+                                stringResource(R.string.wm_reset),
+                                Modifier.clickable(role = Role.Button) {
+                                                                    sinceBoot = false
+                                                                    callbacks.onReset()
+                                                                }.padding(12.dp),
+                                color = colors.accent,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().background(colors.divider, RoundedCornerShape(12.dp)).padding(12.dp),
+                            textStyle = TextStyle(color = colors.value, fontSize = 15.sp),
+                            cursorBrush = SolidColor(colors.accent),
+                            decorationBox = { input ->
+                                Box {
+                                    if (query.isEmpty()) Text(stringResource(R.string.wm_search), color = colors.label)
+                                    input()
+                                }
+                            },
+                        )
+                        Choices(WakeSort.entries, sort, colors, { it.title }) { sort = it }
+                        val status = when {
+                            group !in state.samples -> R.string.wakelocks_reading
+                            sample == null && group == WakeGroup.Kernel -> R.string.wm_kernel_missing
+                            sample == null || !sample.reported -> R.string.wm_battery_missing
+                            allRows.isNotEmpty() && rows.isEmpty() -> R.string.wm_no_matches
+                            !totals && sample.started && rows.isEmpty() -> R.string.wm_started
+                            rows.isEmpty() -> R.string.wm_quiet
+                            else -> null
+                        }
+                        if (status != null) Text(stringResource(status), color = colors.label)
+                    }
+                }
+            }
+            items(rows, key = { it.name }) { row ->
+                WakeLockCard(isMiuix, top = 4) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        row.uid?.let { appNames[it] }?.let { Text(it, color = colors.label) }
+                        Text(row.name, color = colors.value, fontWeight = FontWeight.Medium)
+                        Text(formatCounter(row.counter.ns), color = colors.accent)
+                        row.counter.count?.let { Text(stringResource(R.string.wm_events, it), color = colors.label) }
+                        if (row.counter.active == true) Text(stringResource(R.string.wm_active), color = colors.accent)
+                    }
+                }
             }
         }
     }
@@ -325,7 +421,7 @@ private fun ToggleCard(
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = stringResource(R.string.wakelocks_toggle_summary),
+                    text = stringResource(R.string.wm_toggle),
                     color = colors.label,
                     fontSize = 12.sp,
                 )
@@ -337,125 +433,6 @@ private fun ToggleCard(
             }
         }
     }
-}
-
-@Composable
-private fun StatsCard(
-    state: WakeLockMonitorUiState,
-    callbacks: WakeLockCallbacks,
-    isMiuix: Boolean,
-    colors: WakeLockColors,
-) {
-    WakeLockCard(isMiuix = isMiuix, top = 4, bottom = 8) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.wakelocks_stats_title),
-                    color = colors.value,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = if (state.windowMs > 0L) {
-                        stringResource(
-                            R.string.wakelocks_window,
-                            formatDuration(state.windowMs),
-                        )
-                    } else {
-                        stringResource(R.string.wakelocks_since)
-                    },
-                    color = colors.label,
-                    fontSize = 12.sp,
-                )
-            }
-            IconButton(onClick = callbacks.onReset, enabled = !state.busy && state.loaded) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = stringResource(R.string.wakelocks_reset),
-                    tint = colors.accent,
-                )
-            }
-        }
-
-        Text(
-            text = stringResource(R.string.wakelocks_note),
-            color = colors.label,
-            fontSize = 11.sp,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        )
-
-        Spacer(Modifier.height(8.dp))
-        WakeLockDivider(colors)
-
-        when {
-            state.busy && state.rows.isEmpty() ->
-                StatusText(stringResource(R.string.wakelocks_resetting), colors)
-
-            state.unavailable ->
-                StatusText(stringResource(R.string.wakelocks_unavailable), colors)
-
-            !state.loaded ->
-                StatusText(stringResource(R.string.wakelocks_reading), colors)
-
-            state.rows.isEmpty() ->
-                StatusText(stringResource(R.string.wakelocks_empty), colors)
-
-            else -> {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    state.rows.forEach { row ->
-                        WakeLockRowItem(row = row, colors = colors)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WakeLockRowItem(row: WakeLockRow, colors: WakeLockColors) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {}
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = row.name,
-            color = colors.value,
-            fontSize = 14.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = formatDuration(row.timeMs),
-            color = colors.label,
-            fontSize = 12.sp,
-        )
-    }
-}
-
-@Composable
-private fun StatusText(text: String, colors: WakeLockColors) {
-    Text(
-        text = text,
-        color = colors.label,
-        fontSize = 13.sp,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-    )
-}
-
-@Composable
-private fun WakeLockDivider(colors: WakeLockColors) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(colors.divider),
-    )
 }
 
 /** Compact form, like the reference: `8 m 22 s` rather than `0 h 8 m 22 s`. */
@@ -477,5 +454,42 @@ private fun formatDuration(millis: Long): String {
     return parts.joinToString(" ")
 }
 
-/** One file read every 30 s, only while the toggle is on and the tab visible. */
-private const val REFRESH_INTERVAL_MS = 30_000L
+private val WakeGroup.title: Int
+    get() = when (this) {
+        WakeGroup.Kernel -> R.string.wm_kernel
+        WakeGroup.Apps -> R.string.wm_apps
+        WakeGroup.Reasons -> R.string.wm_reasons
+    }
+
+private enum class WakeSort(val title: Int) {
+    Time(R.string.wm_time), Count(R.string.wm_count), Name(R.string.wm_name),
+}
+
+@Composable
+private fun <T> Choices(options: List<T>, selected: T, colors: WakeLockColors, title: (T) -> Int, select: (T) -> Unit) {
+    Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState())) {
+        options.forEach { option ->
+            val checked = option == selected
+            Text(
+                stringResource(title(option)),
+                modifier = Modifier
+                    .background(if (checked) colors.accent.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(12.dp))
+                    .selectable(checked, role = Role.Tab) { select(option) }
+                    .padding(12.dp),
+                color = if (checked) colors.accent else colors.label,
+                fontWeight = if (checked) FontWeight.Bold else FontWeight.Normal,
+            )
+        }
+    }
+}
+
+@Composable
+private fun formatCounter(ns: Long): String {
+    val ms = ns / 1_000_000
+    val remainder = ns % 1_000_000
+    val parts = mutableListOf<String>()
+    if (ms >= 1000) parts.add(formatDuration(ms))
+    if (ms % 1000 != 0L || ns == 0L) parts.add(stringResource(R.string.wm_ms, ms % 1000))
+    if (remainder != 0L) parts.add(stringResource(R.string.wm_ns, remainder))
+    return parts.joinToString(" ")
+}

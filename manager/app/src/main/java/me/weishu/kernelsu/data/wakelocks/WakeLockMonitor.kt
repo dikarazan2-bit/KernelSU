@@ -1,230 +1,173 @@
 package me.weishu.kernelsu.data.wakelocks
 
-import androidx.compose.runtime.Immutable
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import me.weishu.kernelsu.data.SysfsNodeCache
 
-/** Cumulative time a wake lock has been held, in milliseconds. */
-@Immutable
-data class WakeLockSnapshot(
-    val entries: Map<String, Long>,
-    /** Which file the counters came from, so a fallback switch re-bases. */
-    val source: String = "",
-) {
-    val isEmpty: Boolean get() = entries.isEmpty()
+internal enum class WakeGroup { Kernel, Apps, Reasons }
 
-    /**
-     * A `source=` header, then one `name<TAB>milliseconds` pair per line. Wake
-     * lock names never contain tabs, so the compact form needs no escaping.
-     */
-    fun serialize(): String = buildString {
-        append(SOURCE_PREFIX).append(source).append('\n')
-        entries.entries.forEach { (name, time) -> append(name).append('\t').append(time).append('\n') }
-    }
-
-    companion object {
-        private const val SOURCE_PREFIX = "source="
-
-        fun parse(raw: String?): WakeLockSnapshot? {
-            if (raw.isNullOrBlank()) return null
-            val entries = LinkedHashMap<String, Long>()
-            var source = ""
-            raw.lineSequence().forEach { line ->
-                if (line.isEmpty()) return@forEach
-                if (line.startsWith(SOURCE_PREFIX)) {
-                    source = line.removePrefix(SOURCE_PREFIX).trim()
-                    return@forEach
-                }
-                val split = line.lastIndexOf('\t')
-                if (split <= 0) return@forEach
-                val name = line.substring(0, split)
-                val time = line.substring(split + 1).toLongOrNull() ?: return@forEach
-                if (name.isNotBlank()) entries[name] = time
-            }
-            return WakeLockSnapshot(entries, source)
-        }
-    }
+internal data class WakeCounter(val ns: Long, val count: Long?, val active: Boolean? = null)
+internal data class WakeSnapshot(val source: String, val entries: Map<String, WakeCounter>)
+internal data class WakeLockRow(val name: String, val counter: WakeCounter) {
+    val uid: Int? = if (name.startsWith("UID ")) name.substringBefore(':').drop(4).toIntOrNull() else null
 }
 
-/** One line of the wakelock table. */
-@Immutable
-data class WakeLockRow(
-    val name: String,
-    val timeMs: Long,
-)
+internal object WakeLockMonitor {
+    private val whitespace = Regex("\\s+")
+    private val tables = listOf(
+        "/sys/kernel/debug/wakeup_sources", "/d/wakeup_sources",
+        "/sys/kernel/wakeup_sources", "/proc/wakeup_sources",
+    )
 
-/**
- * Reads the cumulative wake-lock counters the system keeps.
- *
- * The primary source is the modern `/sys/class/wakeup` class: every kernel
- * wakeup source (including the charger/PMIC and `pil-*` sources that Kernel
- * Managers list) exposes `name` and `total_time_ms` there, and it needs no
- * debugfs mount. The older tables stay as fallbacks:
- *
- * 1. `/sys/class/wakeup/wakeup*` — kernel wakeup sources, milliseconds.
- * 2. debugfs `wakeup_sources` — the same sources as one table, milliseconds.
- * 3. `/proc/wakelocks` — the pre-debugfs table, nanoseconds.
- * 4. `dumpsys batterystats --checkin` — user-space framework wake locks.
- *
- * Android 12+ user builds do not mount debugfs at boot, so the command tries
- * a `mount -t debugfs` before giving up on the kernel table.
- *
- * The counters are cumulative since boot, which is why the screen keeps a
- * baseline and only shows the growth since the user enabled it.
- */
-object WakeLockMonitor {
+    // A single shell job on the common path. Only try another readable table if parsing failed.
+    private fun tableCommand(paths: List<String>) =
+        "for f in ${paths.joinToString(" ")}; do [ -r \"\$f\" ] || continue; " +
+            "echo \"\$f\"; cat \"\$f\" 2>/dev/null && echo END; break; done"
 
-    private const val COMMAND =
-        "C=/sys/class/wakeup; H=0; " +
-            "for d in \$C/wakeup*; do [ -r \"\$d/total_time_ms\" ] && H=1 && break; done; " +
-            "if [ \"\$H\" = 1 ]; then echo 'S|class'; " +
-            "for d in \$C/wakeup*; do " +
-            "n=\$(cat \"\$d/name\" 2>/dev/null); t=\$(cat \"\$d/total_time_ms\" 2>/dev/null); " +
-            "[ -n \"\$n\" ] && [ -n \"\$t\" ] && echo \"\$n\t\$t\"; done; else " +
-            "D=/sys/kernel/debug; F=\$D/wakeup_sources; " +
-            "[ -r \"\$F\" ] || mount -t debugfs debugfs \$D 2>/dev/null; " +
-            "[ -r \"\$F\" ] || F=/d/wakeup_sources; " +
-            "if [ -r \"\$F\" ] && [ \$(wc -l < \"\$F\") -gt 1 ]; then " +
-            "echo 'S|debug'; cat \"\$F\" 2>/dev/null; " +
-            "elif [ -r /proc/wakelocks ]; then echo 'S|proc'; cat /proc/wakelocks 2>/dev/null; " +
-            "else B=\$(dumpsys batterystats --checkin 2>/dev/null " +
-            "| grep -E '^[0-9]+,[0-9]+,(u|c|l),(kwl|wl),'); " +
-            "[ -n \"\$B\" ] && { echo 'S|battery'; echo \"\$B\"; }; fi; fi"
+    // Use shell builtins rather than launching several processes for every class device.
+    private const val CLASS_COMMAND =
+        "for d in /sys/class/wakeup/wakeup*; do " +
+            "IFS= read -r n < \"\$d/name\" || continue; " +
+            "read -r t < \"\$d/total_time_ms\" || continue; " +
+            "read -r c < \"\$d/active_count\" || c=-; " +
+            "read -r a < \"\$d/active_time_ms\" || a=-; " +
+            "printf '%s\\t%s\\t%s\\t%s\\n' \"\$n\" \"\$t\" \"\$c\" \"\$a\"; done 2>/dev/null"
 
-    /** Returns null when neither the kernel nor batterystats exposed anything. */
-    suspend fun read(): WakeLockSnapshot? = withContext(Dispatchers.IO) {
-        parse(SysfsNodeCache.execRootCommandOrNull(COMMAND))
+    // -c formats live stats without consuming the saved --checkin report. Filter history in shell.
+    private const val BATTERY_COMMAND =
+        "(set -o pipefail; dumpsys -t 8 batterystats -c --charged 2>/dev/null | " +
+            "grep -E '^[0-9]+,[0-9]+,[lcu],(bt|wl|wr),' && echo END)"
+
+    private suspend fun read(command: String): String? {
+        currentCoroutineContext().ensureActive()
+        val output = SysfsNodeCache.execRootCommandOrNull(command)
+        currentCoroutineContext().ensureActive()
+        return output
     }
 
-    fun parse(raw: String?): WakeLockSnapshot? {
-        if (raw.isNullOrBlank()) return null
-
-        val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        val headerIndex = lines.indexOfFirst { it.startsWith("S|") }
-        if (headerIndex < 0) return null
-
-        val source = lines[headerIndex].removePrefix("S|").trim()
-        val body = lines.drop(headerIndex + 1)
-        return when (source) {
-            "class" -> parseClass(body)
-            "proc" -> parseTable(body, "proc", nanosecondSource = true)
-            "debug" -> parseTable(body, "debug", nanosecondSource = false)
-            "battery" -> parseCheckin(body)
-            else -> null
+    suspend fun kernel(): WakeSnapshot? {
+        var remaining = tables
+        while (remaining.isNotEmpty()) {
+            val raw = read(tableCommand(remaining)) ?: break
+            val index = remaining.indexOf(raw.substringBefore('\n'))
+            if (index < 0) break
+            if (raw.endsWith("\nEND")) parseTable(raw)?.let { return it }
+            remaining = remaining.drop(index + 1)
         }
+        parseClass(read(CLASS_COMMAND).orEmpty())?.let { return it }
+        val legacy = read("cat /proc/wakelocks 2>/dev/null && echo END") ?: return null
+        return if (legacy.endsWith("\nEND")) parseTable(legacy, legacy = true) else null
     }
 
-    /**
-     * Parses `/sys/class/wakeup/wakeup*`, which the command flattens to
-     * `name<TAB>total_time_ms` lines. The name keeps any spaces or commas it
-     * has, so the split happens at the first tab only.
-     */
-    private fun parseClass(lines: List<String>): WakeLockSnapshot? {
-        val entries = LinkedHashMap<String, Long>()
-        lines.forEach { line ->
-            val split = line.indexOf('\t')
-            if (split <= 0) return@forEach
-            val name = line.substring(0, split).trim()
-            val total = line.substring(split + 1).trim().toLongOrNull() ?: return@forEach
-            if (name.isNotEmpty() && total > 0L) entries[name] = total
-        }
-        if (entries.isEmpty()) return null
-        return WakeLockSnapshot(entries, "class")
+    suspend fun battery(): Map<WakeGroup, WakeSnapshot> {
+        val raw = read(BATTERY_COMMAND) ?: return emptyMap()
+        return if (raw.endsWith("\nEND")) parseBattery(raw) else emptyMap()
     }
 
-    /**
-     * Parses `wakeup_sources` and `/proc/wakelocks`. Both are whitespace
-     * tables whose seventh column is the accumulated held time.
-     */
-    private fun parseTable(
-        lines: List<String>,
-        source: String,
-        nanosecondSource: Boolean,
-    ): WakeLockSnapshot {
-        val entries = LinkedHashMap<String, Long>()
-        lines.forEach { line ->
-            val parts = line.split(Regex("\\s+"))
-            if (parts.size < 7 || parts[0] == "name") return@forEach
-            val total = parts[6].toLongOrNull() ?: return@forEach
-            entries[parts[0]] = if (nanosecondSource) total / 1_000_000L else total
-        }
-        return WakeLockSnapshot(entries, source)
+    private fun String.number() = toLongOrNull()?.takeIf { it >= 0 }
+    private fun String.toNs(scale: Long) = number()?.takeIf { it <= Long.MAX_VALUE / scale }?.times(scale)
+
+    private fun MutableMap<String, WakeCounter>.add(name: String, value: WakeCounter) {
+        if (name.isBlank()) return
+        val old = this[name]
+        this[name] = if (old == null) value else WakeCounter(
+            ns = old.ns + value.ns,
+            count = if (old.count != null && value.count != null) old.count + value.count else null,
+            active = when {
+                old.active == true || value.active == true -> true
+                old.active == null || value.active == null -> null
+                else -> false
+            },
+        )
     }
 
-    /**
-     * Parses the check-in dump, whose lines look like
-     * `9,uid,category,type,values…`.
-     *
-     * `kwl` carries one kernel wake lock per line as
-     * `timeMs,count,currentMs,maxMs`; `wl` packs up to four framework wake
-     * locks per line as repeated `timeMs,kind,count,currentMs,maxMs,totalMs`
-     * groups, where kind `p` is the partial wake lock that keeps the device
-     * awake. The last/current/unplugged variants are merged separately and
-     * the most useful one is kept so a mid-window unplug cannot mix values.
-     */
-    private fun parseCheckin(lines: List<String>): WakeLockSnapshot? {
-        val byCategory = LinkedHashMap<String, LinkedHashMap<String, Long>>()
-
-        fun put(map: MutableMap<String, Long>, name: String, timeMs: Long) {
-            if (timeMs <= 0L || name.isBlank()) return
-            map[name] = maxOf(map[name] ?: 0L, timeMs)
+    fun parseClass(raw: String): WakeSnapshot? {
+        val entries = linkedMapOf<String, WakeCounter>()
+        for (line in raw.lineSequence()) {
+            val fields = line.split('\t')
+            if (fields.size != 4) continue
+            val ns = fields[1].toNs(1_000_000) ?: continue
+            entries.add(fields[0], WakeCounter(ns, fields[2].number(), fields[3].number()?.let { it > 0 }))
         }
+        return entries.takeIf { it.isNotEmpty() }?.let { WakeSnapshot("class", it) }
+    }
 
-        lines.forEach { line ->
-            val fields = line.split(',')
-            if (fields.size < 6) return@forEach
-            val map = byCategory.getOrPut(fields[2]) { LinkedHashMap() }
-            when (fields[3]) {
-                "kwl" -> put(
-                    map,
-                    fields[4].trim('"'),
-                    fields[5].toLongOrNull() ?: return@forEach,
-                )
+    fun parseTable(raw: String, legacy: Boolean = false): WakeSnapshot? {
+        val lines = raw.lineSequence().map { it.trim() }.iterator()
+        val header = lines.asSequence().firstOrNull { it.substringBefore('\t').substringBefore(' ') == "name" }
+            ?.split(whitespace) ?: return null
+        val total = header.indexOfFirst { it in listOf("total_time", "total_time_ms", "total_time_ns", "total_time_us") }
+        if (total < 1) return null
+        val scale = when (header[total]) {
+            "total_time_ns" -> 1L
+            "total_time_us" -> 1_000L
+            "total_time_ms" -> 1_000_000L
+            else -> if (legacy) 1L else 1_000_000L
+        }
+        val count = header.indexOfFirst { it == "active_count" || it == "count" }
+        val active = header.indexOfFirst { it == "active_since" || it.startsWith("active_time") }
+        val entries = linkedMapOf<String, WakeCounter>()
+        for (line in lines) {
+            val fields = line.split(whitespace)
+            val offset = fields.size - header.size
+            if (offset < 0) continue
+            val ns = fields[offset + total].toNs(scale) ?: continue
+            val nameEnd = if (offset == 0) fields[0].length else whitespace.findAll(line).elementAt(offset).range.first
+            val name = line.take(nameEnd).removeSurrounding("\"")
+            fun column(index: Int) = if (index > 0) fields[offset + index].number() else null
+            entries.add(name, WakeCounter(ns, column(count), column(active)?.let { it > 0 }))
+        }
+        return entries.takeIf { it.isNotEmpty() }?.let { WakeSnapshot(if (legacy) "proc" else "table", it) }
+    }
 
-                "wl" -> {
-                    val name = fields[4]
-                    var index = 5
-                    while (index + 5 < fields.size) {
-                        val kind = fields[index + 1]
-                        val time = fields[index].toLongOrNull() ?: 0L
-                        if (kind == "p" && time > 0L) {
-                            put(map, name, time)
-                            break
-                        }
-                        index += 6
+    fun parseBattery(raw: String): Map<WakeGroup, WakeSnapshot> {
+        val result = mutableMapOf<WakeGroup, WakeSnapshot>()
+        val categories = raw.lineSequence().map { it.split(',', limit = 5) }
+            .filter { it.size == 5 && it[0].number() != null && it[1].number() != null }.groupBy { it[2] }
+        for (category in listOf("l", "c", "u")) {
+            val lines = categories[category] ?: continue
+            val apps = linkedMapOf<String, WakeCounter>()
+            val reasons = linkedMapOf<String, WakeCounter>()
+            var epoch: Long? = null
+            var sawApp = false
+            var sawReason = false
+            for (line in lines) {
+                val body = line[4]
+                when (line[3]) {
+                    "bt" -> epoch = body.split(',').getOrNull(5)?.number()
+                    "wr" -> {
+                        sawReason = true
+                        val count = body.substringAfterLast(',').number() ?: continue
+                        val rest = body.substringBeforeLast(',')
+                        val ns = rest.substringAfterLast(',').toNs(1_000_000) ?: continue
+                        val name = rest.substringBeforeLast(',', "").removeSurrounding("\"")
+                        reasons.add(name, WakeCounter(ns, count))
+                    }
+                    "wl" -> {
+                        sawApp = true
+                        val end = if (body.startsWith('"')) body.indexOf("\",") + 1 else body.indexOf(',')
+                        if (end <= 0) continue
+                        val tag = body.take(end).removeSurrounding("\"")
+                        if (tag.isBlank()) continue
+                        val fields = body.substring(end + 1).split(',')
+                        // Older releases have shorter timer groups; bp is not another partial lock.
+                        val p = fields.indexOf("p")
+                        if (p < 1) continue
+                        val ns = fields[p - 1].toNs(1_000_000) ?: continue
+                        val count = fields.getOrNull(p + 1)?.number() ?: continue
+                        val active = fields.getOrNull(p + 2)?.number()?.let { it > 0 }
+                        apps.add("UID ${line[1]}: $tag", WakeCounter(ns, count, active))
                     }
                 }
             }
+            for ((group, entries) in listOf(WakeGroup.Apps to apps, WakeGroup.Reasons to reasons)) {
+                // A valid battery period with no records is a zero baseline, not a failed dump.
+                val sawRecord = if (group == WakeGroup.Apps) sawApp else sawReason
+                if (group !in result && (entries.isNotEmpty() || (!sawRecord && epoch != null))) {
+                    result[group] = WakeSnapshot("$category:${epoch ?: 0}", entries)
+                }
+            }
         }
-
-        val chosen = CATEGORY_PREFERENCE
-            .firstNotNullOfOrNull { byCategory[it] }
-            ?: return null
-        if (chosen.isEmpty()) return null
-        return WakeLockSnapshot(chosen, "battery")
+        return result
     }
-
-    /**
-     * Shows only sources that grew since the baseline, newest growth first.
-     * A source that is absent from the baseline is measured from zero because
-     * it appeared during the window.
-     */
-    fun computeRows(
-        current: WakeLockSnapshot,
-        baseline: WakeLockSnapshot?,
-    ): List<WakeLockRow> = current.entries
-        .mapNotNull { (name, now) ->
-            val then = baseline?.entries?.get(name) ?: 0L
-            val grown = now - then
-            if (grown > 0L) WakeLockRow(name, grown) else null
-        }
-        .sortedWith(compareByDescending<WakeLockRow> { it.timeMs }.thenBy { it.name })
-        .take(MAX_ROWS)
-
-    /** `u` since unplugged, then `c` current, then `l` last full charge. */
-    private val CATEGORY_PREFERENCE = listOf("u", "c", "l")
-
-    /** Kept small: the screen composes every row inside one card. */
-    private const val MAX_ROWS = 60
 }
