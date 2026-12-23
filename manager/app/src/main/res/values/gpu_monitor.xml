@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gpu_history_title">GPU history</string>
+    <string name="gpu_history_window">%1$d min</string>
+    <string name="gpu_history_frequency">GPU frequency</string>
+    <string name="gpu_history_stats">Min %1$s  ·  Avg %2$s  ·  Max %3$s</string>
+    <string name="gpu_history_missing">No data</string>
+    <string name="gpu_history_now">Now</string>
+    <string name="gpu_history_ago">%1$s ago</string>
+    <string name="gpu_history_hint">Touch a graph to inspect a sample</string>
+</resources>

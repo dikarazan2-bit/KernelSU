@@ -1,6 +1,9 @@
 package me.weishu.kernelsu.ui.screen.gpumonitor
 
-import androidx.compose.foundation.Canvas
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -44,12 +47,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -66,6 +66,12 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import me.weishu.kernelsu.R
+import kotlin.math.roundToInt
+import me.weishu.kernelsu.data.gpu.GPU_INTERVAL_MS
+import me.weishu.kernelsu.data.gpu.GpuWindow
+import me.weishu.kernelsu.data.gpu.inWindow
+import me.weishu.kernelsu.ui.component.chart.ChartPoint
+import me.weishu.kernelsu.ui.component.chart.TimeSeriesChart
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
@@ -89,9 +95,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
- * Live GPU telemetry and a usage graph. Polls only while the screen is
- * resumed, one shell call per sample; the graph is a rolling in-memory list,
- * so there is no database and nothing runs when the tab is closed.
+ * Poll only while resumed. History stays in memory across window changes.
  */
 @Composable
 fun GpuMonitorScreen() {
@@ -102,14 +106,16 @@ fun GpuMonitorScreen() {
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (isActive) {
+                val next = SystemClock.elapsedRealtime() + GPU_INTERVAL_MS
                 viewModel.refresh()
-                delay(SAMPLE_INTERVAL_MS)
+                delay((next - SystemClock.elapsedRealtime()).coerceAtLeast(1L))
             }
         }
     }
 
     val callbacks = GpuCallbacks(
         onClearHistory = viewModel::clearHistory,
+        onWindow = viewModel::selectWindow,
         onLowerMin = viewModel::lowerMinFreq,
         onRaiseMin = viewModel::raiseMinFreq,
         onLowerMax = viewModel::lowerMaxFreq,
@@ -124,6 +130,7 @@ fun GpuMonitorScreen() {
 
 private data class GpuCallbacks(
     val onClearHistory: () -> Unit,
+    val onWindow: (GpuWindow) -> Unit,
     val onLowerMin: () -> Unit,
     val onRaiseMin: () -> Unit,
     val onLowerMax: () -> Unit,
@@ -461,6 +468,7 @@ private fun HistoryCard(
     isMiuix: Boolean,
     colors: GpuColors,
 ) {
+    val samples = remember(state.history, state.window) { state.history.inWindow(state.window) }
     GpuCard(isMiuix = isMiuix, top = 4, bottom = 8) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp),
@@ -468,7 +476,7 @@ private fun HistoryCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.gpu_monitor_history_title),
+                    text = stringResource(R.string.gpu_history_title),
                     color = colors.value,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -477,7 +485,7 @@ private fun HistoryCard(
                     text = if (state.history.isEmpty()) {
                         stringResource(R.string.gpu_monitor_history_summary)
                     } else {
-                        stringResource(R.string.gpu_monitor_history_count, state.history.size)
+                        stringResource(R.string.gpu_monitor_history_count, samples.size)
                     },
                     color = colors.label,
                     fontSize = 12.sp,
@@ -494,87 +502,94 @@ private fun HistoryCard(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .height(GRAPH_HEIGHT),
-        ) {
-            UsageGraph(
-                history = state.history,
-                colors = colors,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (state.history.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.gpu_monitor_history_empty),
-                    color = colors.label,
-                    fontSize = 12.sp,
-                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
-                )
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                GpuWindow.entries.forEach { window ->
+                    val selected = state.window == window
+                    Box(
+                        modifier = Modifier.weight(1f)
+                            .background(
+                                if (selected) colors.accent.copy(alpha = 0.15f) else Color.Transparent,
+                                RoundedCornerShape(16.dp),
+                            )
+                            .selectable(selected, role = Role.Tab) { callbacks.onWindow(window) }
+                            .height(48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(R.string.gpu_history_window, window.minutes),
+                            color = if (selected) colors.accent else colors.label,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
             }
+            StatusText(stringResource(R.string.gpu_history_hint), colors)
+            MetricGraph(
+                title = stringResource(R.string.gpu_monitor_history_title),
+                points = remember(samples) { samples.map { ChartPoint(it.elapsedMs, it.busyPercent?.toFloat()) } },
+                window = state.window,
+                ceiling = 100f,
+                colors = colors,
+            ) { "${it.roundToInt()}%" }
+            val clocks = remember(samples) { samples.map { ChartPoint(it.elapsedMs, it.freqKhz?.toFloat()) } }
+            MetricGraph(
+                title = stringResource(R.string.gpu_history_frequency),
+                points = clocks,
+                window = state.window,
+                ceiling = maxOf(
+                    state.live.frequenciesKhz.lastOrNull()?.toFloat() ?: 0f,
+                    state.live.maxFreqKhz?.toFloat() ?: 0f,
+                    clocks.maxOfOrNull { it.value ?: 0f } ?: 0f,
+                    1f,
+                ),
+                colors = colors,
+            ) { formatFreq(it.toLong()) }
         }
     }
 }
 
 @Composable
-private fun UsageGraph(
-    history: List<Int>,
+private fun MetricGraph(
+    title: String,
+    points: List<ChartPoint>,
+    window: GpuWindow,
+    ceiling: Float,
     colors: GpuColors,
-    modifier: Modifier = Modifier,
+    format: (Float) -> String,
 ) {
-    Canvas(modifier = modifier) {
-        val width = size.width
-        val height = size.height
-
-        // Quarter lines make a value readable without an axis.
-        listOf(0.25f, 0.5f, 0.75f).forEach { fraction ->
-            drawLine(
-                color = colors.divider,
-                start = Offset(0f, height * fraction),
-                end = Offset(width, height * fraction),
-                strokeWidth = 1f,
-            )
-        }
-
-        if (history.isEmpty()) return@Canvas
-
-        val step = if (history.size > 1) width / (history.size - 1) else width
-        // Keep the stroke fully inside the canvas: at 0% the line would
-        // otherwise sit on the bottom edge and be clipped away, which reads as
-        // "no data" even though the GPU is simply idle.
-        val inset = 1.dp.toPx().coerceAtMost(height / 2f)
-        val usable = (height - inset * 2f).coerceAtLeast(1f)
-        val points = history.mapIndexed { index, busy ->
-            Offset(
-                x = (index * step).coerceIn(0f, width),
-                y = height - inset - (busy.coerceIn(0, 100) / 100f) * usable,
-            )
-        }
-
-        val line = Path().apply {
-            moveTo(points.first().x, points.first().y)
-            points.drop(1).forEach { lineTo(it.x, it.y) }
-        }
-        val fill = Path().apply {
-            addPath(line)
-            lineTo(points.last().x, height)
-            lineTo(points.first().x, height)
-            close()
-        }
-
-        drawPath(
-            path = fill,
-            brush = Brush.verticalGradient(
-                listOf(colors.accent.copy(alpha = 0.35f), colors.accent.copy(alpha = 0.02f)),
-            ),
-        )
-        drawPath(
-            path = line,
-            color = colors.accent,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-        )
+    val missing = stringResource(R.string.gpu_history_missing)
+    val now = stringResource(R.string.gpu_history_now)
+    val ago = stringResource(R.string.gpu_history_ago)
+    val values = remember(points) { points.mapNotNull { it.value } }
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = colors.value, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(points.lastOrNull()?.value?.let(format) ?: missing, color = colors.accent)
     }
+    if (values.isEmpty()) return
+    StatusText(
+        stringResource(
+            R.string.gpu_history_stats,
+            format(values.min()),
+            format(values.average().toFloat()),
+            format(values.max()),
+        ),
+        colors,
+    )
+    TimeSeriesChart(
+        points = points,
+        durationMs = window.durationMs,
+        maxGapMs = GPU_INTERVAL_MS * 3 / 2,
+        ceiling = ceiling,
+        accent = colors.accent,
+        grid = colors.divider,
+        label = colors.label,
+        formatAge = { ms ->
+            val seconds = (ms + 500) / 1000
+            if (seconds == 0L) now else ago.format("%d:%02d".format(seconds / 60, seconds % 60))
+        },
+        formatValue = { it?.let(format) ?: missing },
+    )
 }
 
 @Composable
@@ -602,6 +617,3 @@ private fun StatusText(text: String, colors: GpuColors) {
 
 private fun formatFreq(khz: Long): String =
     String.format(Locale.US, "%d MHz", khz / 1000L)
-
-private const val SAMPLE_INTERVAL_MS = 1_000L
-private val GRAPH_HEIGHT = 170.dp
