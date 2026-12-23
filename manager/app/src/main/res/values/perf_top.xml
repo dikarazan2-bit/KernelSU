@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="perf_top_scale">100% CPU = all cores combined. RAM is resident memory. A dash means no CPU interval yet.</string>
+    <string name="perf_top_all">All</string>
+    <string name="perf_top_apps">Apps</string>
+    <string name="perf_top_system">System</string>
+    <string name="perf_top_kernel">Kernel</string>
+    <string name="perf_top_pause">Pause</string>
+    <string name="perf_top_resume">Resume</string>
+    <string name="perf_top_interval">Every %1$d s</string>
+    <string name="perf_top_search">Search name, package, PID, or UID</string>
+    <string name="perf_top_clear">Clear</string>
+    <string name="perf_top_no_matches">No matching processes</string>
+    <string name="perf_top_details">PID %1$d  ·  Parent %2$d  ·  UID %3$s\nState %4$s  ·  Threads %5$d  ·  RSS %6$d KiB</string>
+    <string name="perf_top_sort_desc">%1$s ↓</string>
+    <string name="perf_top_sort_asc">%1$s ↑</string>
+</resources>
