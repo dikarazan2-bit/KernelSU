@@ -14,7 +14,7 @@ data class ExpectedFile(val size: Long, val sha256: String) {
 }
 
 class DownloadVerificationException(val reason: Reason, message: String) : IOException(message) {
-    enum class Reason { URL_NOT_ALLOWED, SIZE_MISMATCH, SHA256_MISMATCH }
+    enum class Reason { URL_NOT_ALLOWED, SIZE_MISMATCH, SHA256_MISMATCH, APK_MISMATCH }
 }
 
 /**

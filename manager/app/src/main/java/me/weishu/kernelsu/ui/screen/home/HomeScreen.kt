@@ -16,6 +16,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.ui.component.dialog.ConfirmResult
+import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.magica.MagicaService
 import me.weishu.kernelsu.ui.LocalMainPagerState
 import me.weishu.kernelsu.ui.LocalUiMode
@@ -38,6 +40,7 @@ fun HomePager(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val loadingDialog = rememberLoadingDialog()
+    val driverDialog = rememberConfirmDialog()
     val scope = rememberCoroutineScope()
     if (isCurrentPage) {
         LifecycleResumeEffect(viewModel) {
@@ -51,6 +54,19 @@ fun HomePager(
         onSuperuserClick = { if (uiState.isFullFeatured) mainState.animateToPage(1) },
         onModuleClick = { if (uiState.isFullFeatured) mainState.animateToPage(3) },
         onOpenUrl = uriHandler::openUri,
+        onDriverReleaseClick = {
+            val driver = uiState.latestKsuDriverInfo
+            scope.launch {
+                if (driver.releaseUrl.isBlank()) return@launch
+                val result = driverDialog.awaitConfirm(
+                    title = context.getString(R.string.bento_smart_pill_driver_update, driver.driverVersion),
+                    content = context.getString(R.string.driver_release_info),
+                    confirm = context.getString(R.string.driver_release_open),
+                    dismiss = context.getString(android.R.string.cancel),
+                )
+                if (result == ConfirmResult.Confirmed) uriHandler.openUri(driver.releaseUrl)
+            }
+        },
         onKernelModuleClick = { navigator.push(Route.KernelModule) },
         onCrashLogClick = {
             viewModel.markCrashLogAsRead()

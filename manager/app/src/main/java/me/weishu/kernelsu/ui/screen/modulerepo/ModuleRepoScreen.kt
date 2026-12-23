@@ -226,6 +226,7 @@ fun CoroutineScope.startReleaseDownload(context: Context, release: RepoRelease, 
 fun downloadFailureMessage(context: Context, state: DownloadManager.DownloadState, fileName: String): String =
     when (state.verificationFailure) {
         DownloadVerificationException.Reason.URL_NOT_ALLOWED -> context.getString(R.string.module_repo_download_url_blocked)
+        DownloadVerificationException.Reason.APK_MISMATCH,
         DownloadVerificationException.Reason.SIZE_MISMATCH,
         DownloadVerificationException.Reason.SHA256_MISMATCH -> context.getString(R.string.module_repo_download_verify_failed, fileName)
 

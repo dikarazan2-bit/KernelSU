@@ -148,7 +148,6 @@ import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.MainActivity
 import me.weishu.kernelsu.ui.component.WarningLevel
-import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.SegmentedColumn
 import me.weishu.kernelsu.ui.component.material.SegmentedListItem
@@ -217,7 +216,7 @@ fun HomePagerMaterial(
                 )
             } else {
                 if (state.checkUpdateEnabled) {
-                    UpdateCard(state = state, actions = actions)
+                    UpdateCard(state = state)
                 }
                 if (state.showRootWarning) {
                     WarningCard(stringResource(id = R.string.grant_root_failed))
@@ -230,7 +229,7 @@ fun HomePagerMaterial(
                     WarningCard(
                         message = "KSU Driver ${state.latestKsuDriverInfo.driverVersion} available (current: ${state.ksuVersion})",
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        onClick = { actions.onOpenUrl(state.latestKsuDriverInfo.releaseUrl) }
+                        onClick = actions.onDriverReleaseClick
                     )
                 }
                 if (state.hasCrashLog) {
@@ -288,10 +287,7 @@ private fun BentoSmartPill(
     val hasDriverUpdate = state.checkUpdateEnabled && state.ksuVersion != null && state.latestKsuDriverInfo.driverVersion > state.ksuVersion
 
     val visible = hasCrash || hasRootWarn || hasAppUpdate || hasDriverUpdate
-    val startUpdate = rememberManagerUpdateDownloader()
-    val updateDialog = rememberConfirmDialog(onConfirm = { startUpdate(state.latestVersionInfo) })
-    val changelogTitle = stringResource(id = R.string.module_changelog)
-    val updateText = stringResource(id = R.string.module_update)
+    val startUpdate = rememberManagerUpdateDownloader(state.latestVersionInfo)
 
     AnimatedVisibility(
         visible = visible,
@@ -319,25 +315,14 @@ private fun BentoSmartPill(
                 text = stringResource(R.string.bento_smart_pill_update, state.latestVersionLabel),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                onClick = {
-                    if (state.latestVersionInfo.changelog.isEmpty()) {
-                        startUpdate(state.latestVersionInfo)
-                    } else {
-                        updateDialog.showConfirm(
-                            title = changelogTitle,
-                            content = state.latestVersionInfo.changelog,
-                            markdown = true,
-                            confirm = updateText
-                        )
-                    }
-                }
+                onClick = startUpdate
             )
             else -> BentoPillData(
                 icon = Icons.Rounded.SystemUpdate,
                 text = stringResource(R.string.bento_smart_pill_driver_update, state.latestKsuDriverInfo.driverVersion),
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                onClick = { actions.onOpenUrl(state.latestKsuDriverInfo.releaseUrl) }
+                onClick = actions.onDriverReleaseClick
             )
         }
 
@@ -1385,35 +1370,18 @@ private fun BentoSupportLinks(
 }
 
 @Composable
-private fun UpdateCard(
-    state: HomeUiState,
-    actions: HomeActions,
-) {
-    val newVersion = state.latestVersionInfo
-    val title = stringResource(id = R.string.module_changelog)
-    val updateText = stringResource(id = R.string.module_update)
-
+private fun UpdateCard(state: HomeUiState) {
     AnimatedVisibility(
         visible = state.hasUpdate,
         enter = fadeIn() + expandVertically(),
         exit = shrinkVertically() + fadeOut()
     ) {
-        val startUpdate = rememberManagerUpdateDownloader()
-        val updateDialog = rememberConfirmDialog(onConfirm = { startUpdate(newVersion) })
+        val startUpdate = rememberManagerUpdateDownloader(state.latestVersionInfo)
         WarningCard(
             message = stringResource(id = R.string.new_version_available, state.latestVersionLabel),
             color = MaterialTheme.colorScheme.outlineVariant
         ) {
-            if (newVersion.changelog.isEmpty()) {
-                startUpdate(newVersion)
-            } else {
-                updateDialog.showConfirm(
-                    title = title,
-                    content = newVersion.changelog,
-                    markdown = true,
-                    confirm = updateText
-                )
-            }
+            startUpdate()
         }
     }
 }

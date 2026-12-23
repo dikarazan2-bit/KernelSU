@@ -135,7 +135,12 @@ object DownloadManager {
             putExtra(DownloadService.EXTRA_USER_AGENT, userAgent)
             putExtra(DownloadService.EXTRA_COMPLETION_ACTION, completionAction.name)
         }
-        ContextCompat.startForegroundService(context, intent)
+        try {
+            ContextCompat.startForegroundService(context, intent)
+        } catch (e: RuntimeException) {
+            markFailed(id, e.message ?: "Download service unavailable")
+            if (completionAction != DownloadCompletionAction.INSTALL_APK) throw e
+        }
 
         return id
     }

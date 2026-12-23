@@ -53,31 +53,28 @@ suspend fun download(
     }
 }
 
-/**
- * Downloads a manager update and posts a notification whose Install action hands the APK to
- * the system package installer, so updating never leaves the app.
- *
- * The installer still asks for confirmation: no app can silently replace itself on a
- * non-rooted device, and the APK must be signed with the same key as the installed build.
- */
-suspend fun downloadManagerUpdate(
-    info: LatestVersionInfo,
-    onDownloading: () -> Unit = {},
-    onProgress: (Int) -> Unit = {},
-    onFailed: (DownloadManager.DownloadState) -> Unit = {},
-) {
-    val fileName = info.downloadUrl.substringAfterLast('/')
-        .takeIf { it.endsWith(".apk", ignoreCase = true) }
-        ?: "noroiSU_${info.versionCode}.apk"
-    download(
-        url = info.downloadUrl,
-        fileName = fileName,
-        onDownloading = onDownloading,
-        onProgress = onProgress,
-        onFailed = onFailed,
-        mimeType = APK_MIME_TYPE,
-        completionAction = DownloadCompletionAction.INSTALL_APK,
-    )
+internal fun downloadManagerUpdate(info: LatestVersionInfo): Int = DownloadManager.enqueue(
+    context = ksuApp,
+    url = info.downloadUrl,
+    fileName = info.downloadUrl.substringAfterLast('/'),
+    expected = requireNotNull(info.expected),
+    mimeType = APK_MIME_TYPE,
+    completionAction = DownloadCompletionAction.INSTALL_APK,
+)
+
+private val managerApk = Regex("""noroiSU_[A-Za-z0-9.]+_(\d+)-release\.apk""")
+
+internal fun managerApkVersion(name: String): Int? =
+    managerApk.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+
+internal fun managerRelease(
+    tag: String, name: String, url: String, size: Long, digest: String, notes: String,
+): LatestVersionInfo? {
+    val code = managerApkVersion(name) ?: return null
+    if (tag.isBlank() || '/' in tag || tag == "." || tag == "..") return null
+    if (url != "https://github.com/re-noroi/KernelSU/releases/download/$tag/$name") return null
+    if (size <= 0 || !digest.matches(Regex("sha256:[0-9a-fA-F]{64}"))) return null
+    return LatestVersionInfo(code, url, notes, tag, parseReleaseTagTime(tag), ExpectedFile(size, digest.substringAfter(':')))
 }
 
 internal suspend fun isDownloadAvailable(uri: Uri): Boolean = withContext(Dispatchers.IO) {
@@ -94,20 +91,13 @@ suspend fun checkNewVersion(): LatestVersionInfo = runCatching {
     val tagName = json.optString("tag_name")
 
     val assets = json.getJSONArray("assets")
-    val versionPattern = Regex("noroiSU_(.+?)_(\\d+)-")
     for (i in 0 until assets.length()) {
-        val asset = assets.getJSONObject(i)
-        val name = asset.getString("name")
-        if (!name.endsWith(".apk")) continue
-
-        val match = versionPattern.find(name) ?: continue
-        return@runCatching LatestVersionInfo(
-            versionCode = match.groupValues[2].toInt(),
-            downloadUrl = asset.getString("browser_download_url"),
-            changelog = changelog,
-            tagName = tagName,
-            buildTime = parseReleaseTagTime(tagName),
-        )
+        val asset = assets.optJSONObject(i) ?: continue
+        val release = managerRelease(
+            tagName, asset.optString("name"), asset.optString("browser_download_url"),
+            asset.optLong("size"), asset.optString("digest"), changelog,
+        ) ?: continue
+        return@runCatching release
     }
     LatestVersionInfo()
 }.getOrElse {

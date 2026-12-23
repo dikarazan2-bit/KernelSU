@@ -81,7 +81,6 @@ import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.LocalKernelTool
 import me.weishu.kernelsu.ui.component.bottombar.RegisterTabReselect
-import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopup
 import me.weishu.kernelsu.ui.navigation3.Navigator
@@ -127,7 +126,7 @@ fun HomePagerMinimal(
         ) {
             MinimalStatusCard(state = state, actions = actions)
             if (state.checkUpdateEnabled && state.hasUpdate) {
-                MinimalUpdateCard(state = state, actions = actions)
+                MinimalUpdateCard(state = state)
             }
             MinimalQuickGrid(state = state, actions = actions)
             MinimalSpecsCard(state = state)
@@ -374,17 +373,9 @@ private fun MinimalStatusCard(
  * not limited to a decorative icon.
  */
 @Composable
-private fun MinimalUpdateCard(
-    state: HomeUiState,
-    actions: HomeActions,
-) {
+private fun MinimalUpdateCard(state: HomeUiState) {
     val haptic = LocalHapticFeedback.current
-    val startUpdate = rememberManagerUpdateDownloader()
-    val updateDialog = rememberConfirmDialog(
-        onConfirm = { startUpdate(state.latestVersionInfo) }
-    )
-    val changelogTitle = stringResource(R.string.module_changelog)
-    val updateText = stringResource(R.string.module_update)
+    val startUpdate = rememberManagerUpdateDownloader(state.latestVersionInfo)
     val accent = MaterialTheme.colorScheme.primary
 
     val title = stringResource(R.string.bento_smart_pill_update, state.latestVersionLabel)
@@ -395,16 +386,7 @@ private fun MinimalUpdateCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            if (state.latestVersionInfo.changelog.isEmpty()) {
-                startUpdate(state.latestVersionInfo)
-            } else {
-                updateDialog.showConfirm(
-                    title = changelogTitle,
-                    content = state.latestVersionInfo.changelog,
-                    markdown = true,
-                    confirm = updateText,
-                )
-            }
+            startUpdate()
         },
     ) {
         Row(

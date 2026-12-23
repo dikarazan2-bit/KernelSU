@@ -112,4 +112,5 @@ data class HomeActions(
     val onJailbreakClick: () -> Unit = {},
     val onCrashLogClick: () -> Unit = {},
     val onKernelToolClick: () -> Unit = {},
+    val onDriverReleaseClick: () -> Unit = {},
 )

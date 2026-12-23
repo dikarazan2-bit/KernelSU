@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -112,13 +113,17 @@ class DownloadService : Service() {
                 if (downloadId == -1) return START_NOT_STICKY
 
                 val notification = buildProgressNotification(downloadId, fileName, 0)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    startForeground(
-                        downloadId, notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    )
-                } else {
-                    startForeground(downloadId, notification)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        startForeground(downloadId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                    } else {
+                        startForeground(downloadId, notification)
+                    }
+                } catch (e: RuntimeException) {
+                    if (e !is IllegalStateException && e !is SecurityException) throw e
+                    DownloadManager.markFailed(downloadId, e.message ?: "Download service unavailable")
+                    stopForegroundIfIdle()
+                    return START_NOT_STICKY
                 }
 
                 val expectedSha256 = intent.getStringExtra(EXTRA_EXPECTED_SHA256)
@@ -133,6 +138,7 @@ class DownloadService : Service() {
                     activeJobs[downloadId]?.cancel()
                     activeCalls[downloadId]?.cancel()
                 }
+                stopForegroundIfIdle()
             }
 
             ACTION_DISMISS_DOWNLOAD -> {
@@ -183,9 +189,11 @@ class DownloadService : Service() {
             var pendingUri: Uri? = null
             var displayName = fileName
             try {
+                val apk = completionAction == DownloadCompletionAction.INSTALL_APK
+                if (apk) requireNotNull(expected)
                 val uri = if (expected != null) {
                     // Already stored under its final name: delete it if cancelled before completion.
-                    downloadVerified(id, url, fileName, expected).also { pendingUri = it }
+                    downloadVerified(id, url, fileName, expected, apk).also { pendingUri = it }
                 } else {
                     val call = ksuApp.okhttpClient.newCall(Request.Builder().url(url).apply {
                         cookie?.takeIf { it.isNotEmpty() }?.let { addHeader("Cookie", it) }
@@ -249,10 +257,9 @@ class DownloadService : Service() {
                 DownloadManager.markCompleted(id, uri)
 
                 notificationManager.cancel(id)
-                notificationManager.notify(
-                    COMPLETION_NOTIFICATION_ID_BASE + id,
+                postNotification(COMPLETION_NOTIFICATION_ID_BASE + id) {
                     buildCompletionNotification(id, displayName, uri, mimeType, completionAction)
-                )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -264,10 +271,9 @@ class DownloadService : Service() {
                 DownloadManager.markFailed(id, e.message ?: "Unknown error", verificationFailure)
 
                 notificationManager.cancel(id)
-                notificationManager.notify(
-                    COMPLETION_NOTIFICATION_ID_BASE + id,
+                postNotification(COMPLETION_NOTIFICATION_ID_BASE + id) {
                     buildFailureNotification(displayName, verificationFailure)
-                )
+                }
             } finally {
                 pendingUri?.let { deleteDownload(it) }
             }
@@ -287,15 +293,26 @@ class DownloadService : Service() {
         job.start()
     }
 
+    private inline fun postNotification(id: Int, build: () -> android.app.Notification) {
+        try {
+            if (notificationManager.areNotificationsEnabled()) notificationManager.notify(id, build())
+        } catch (e: SecurityException) {
+            Log.w("DownloadService", "Download notification denied", e)
+        }
+    }
+
     private inner class ProgressReporter(private val id: Int, private val displayName: String, private val total: Long) {
         private var lastNotifiedProgress = -1
+        private var lastProgress = -1
 
         fun report(soFar: Long) {
             if (total <= 0) return
             val percent = ((soFar * 100L) / total).toInt().coerceIn(0, 100)
+            if (percent == lastProgress) return
+            lastProgress = percent
             DownloadManager.updateProgress(id, percent)
             if (percent - lastNotifiedProgress >= 2 || percent == 100) {
-                notificationManager.notify(id, buildProgressNotification(id, displayName, percent))
+                postNotification(id) { buildProgressNotification(id, displayName, percent) }
                 lastNotifiedProgress = percent
             }
         }
@@ -304,18 +321,18 @@ class DownloadService : Service() {
     private fun registryStoreRoot(): File = File(filesDir, RegistryDownloadStore.DIR_NAME)
 
     /**
-     * Registry release ZIP: only GitHub Release URLs (and their CDN redirect targets), streamed
+     * Registry ZIP or Manager APK: only GitHub Release URLs and their CDN redirects, streamed
      * into app-private storage while size + SHA-256 are checked. A mismatching file is deleted
      * and never published; the flash step re-verifies the stored bytes before installing.
      */
-    private fun CoroutineScope.downloadVerified(id: Int, url: String, fileName: String, expected: ExpectedFile): Uri {
+    private fun CoroutineScope.downloadVerified(id: Int, url: String, fileName: String, expected: ExpectedFile, apk: Boolean): Uri {
         if (!RegistryUrls.isAllowedReleaseDownloadUrl(url)) {
             throw DownloadVerificationException(
                 DownloadVerificationException.Reason.URL_NOT_ALLOWED,
                 "Download URL not allowed"
             )
         }
-        val root = registryStoreRoot()
+        val root = if (apk) File(cacheDir, "manager_updates") else registryStoreRoot()
         try {
             RegistryDownloadStore.cleanup(root, REGISTRY_DOWNLOAD_MAX_AGE_MS)
         } catch (error: SecurityException) {
@@ -336,7 +353,19 @@ class DownloadService : Service() {
                 checkActive = { ensureActive() },
             )
         }
-        return Uri.fromFile(file)
+        if (!apk) return Uri.fromFile(file)
+        try {
+            val archive = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+            val code = managerApkVersion(fileName)?.toLong()
+            if (archive == null || archive.packageName != packageName || archive.longVersionCode != code) {
+                throw DownloadVerificationException(DownloadVerificationException.Reason.APK_MISMATCH, "Unexpected Manager APK")
+            }
+            // The installer only receives read access to the verified file, never a web URL.
+            return FileProvider.getUriForFile(this@DownloadService, "$packageName.fileprovider", file)
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
     }
 
     private fun deleteDownload(uri: Uri) {
@@ -440,6 +469,7 @@ class DownloadService : Service() {
         .setContentText(
             when (verificationFailure) {
                 null -> getString(R.string.download_failed_content, fileName)
+                DownloadVerificationException.Reason.APK_MISMATCH -> getString(R.string.manager_release_invalid)
                 DownloadVerificationException.Reason.URL_NOT_ALLOWED -> getString(R.string.module_repo_download_url_blocked)
                 DownloadVerificationException.Reason.SIZE_MISMATCH,
                 DownloadVerificationException.Reason.SHA256_MISMATCH ->
