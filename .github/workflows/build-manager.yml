@@ -1,4 +1,4 @@
-name: Build noroiSU Manager
+name: Build BjiiSu Manager
 
 on:
   workflow_call:
@@ -28,7 +28,6 @@ on:
         required: false
         type: boolean
         default: false
-  push:
 
 jobs:
   generate-key:
@@ -108,27 +107,11 @@ jobs:
           HASH=$(sha256sum pr-cert.der | awk '{print $1}')
           echo "expected_hash=$HASH" >> $GITHUB_OUTPUT
 
-  build-lkm:
-    needs: generate-key
-    uses: ./.github/workflows/build-lkm.yml
-    with:
-      expected_size: ${{ needs.generate-key.outputs.expected_size || '' }}
-      expected_hash: ${{ needs.generate-key.outputs.expected_hash || '' }}
-    secrets: inherit
-
-  build-xx-lkm:
-    needs: generate-key
-    uses: ./.github/workflows/build-xx-lkm.yml
-    with:
-      expected_size: ${{ needs.generate-key.outputs.expected_size || '' }}
-      expected_hash: ${{ needs.generate-key.outputs.expected_hash || '' }}
-    secrets: inherit
-
   build-ksuinit:
     uses: ./.github/workflows/ksuinit.yml
 
   build-ksud:
-    needs: [build-lkm, build-xx-lkm, build-ksuinit, generate-key]
+    needs: [build-ksuinit, generate-key]
     strategy:
       matrix:
         include:
@@ -136,7 +119,7 @@ jobs:
     uses: ./.github/workflows/ksud.yml
     with:
       target: ${{ matrix.target }}
-      pack_lkm: true
+      pack_lkm: false
       pack_ksuinit: true
       version_name: ${{ needs.generate-key.outputs.build_ver }}
       version_code: ${{ needs.generate-key.outputs.build_code }}
@@ -285,7 +268,7 @@ jobs:
       - name: Upload manager APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: noroiSU-manager-${{ needs.generate-key.outputs.build_ver }}
+          name: BjiiSu-manager-${{ needs.generate-key.outputs.build_ver }}
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 30

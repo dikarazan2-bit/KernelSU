@@ -260,7 +260,7 @@ fun TuningScreenMiuix(
                             )
                             if (state.chargeWritable) {
                                 val minTenths = 10
-                                val maxTenths = 100
+                                val maxTenths = 150
                                 val currentTenths = (state.chargeCurrent / 100_000L).toInt()
                                     .coerceIn(minTenths, maxTenths)
 

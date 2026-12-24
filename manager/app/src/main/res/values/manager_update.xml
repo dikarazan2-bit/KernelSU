@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="manager_release_title">noroiSU %1$s</string>
+    <string name="manager_release_title">BjiiSu %1$s</string>
     <string name="manager_release_progress">Downloading · %1$d%% of %2$s</string>
     <string name="manager_release_verifying">Verifying update…</string>
     <string name="manager_release_ready">Update verified. Android will ask you to confirm installation.</string>
-    <string name="manager_release_permission">Allow noroiSU to install apps, then return here to continue.</string>
+    <string name="manager_release_permission">Allow BjiiSu to install apps, then return here to continue.</string>
     <string name="manager_release_install_failed">Could not open the Android installer. Check your install permissions and try again.</string>
     <string name="manager_release_missing">The downloaded APK is no longer available. Download it again.</string>
     <string name="manager_release_failed">Could not download the update. Check your connection and try again.</string>
     <string name="manager_release_invalid">The APK did not match this release or the installed Manager. Installation was blocked.</string>
     <string name="manager_release_hide">Hide</string>
     <string name="manager_release_cancel_failed">Could not cancel the download. Try again.</string>
-    <string name="driver_release_info">This is a kernel driver release, not a noroiSU Manager update. View its release notes and files on GitHub?</string>
+    <string name="driver_release_info">This is a kernel driver release, not a BjiiSu Manager update. View its release notes and files on GitHub?</string>
     <string name="driver_release_open">Open GitHub</string>
 </resources>

@@ -2095,7 +2095,7 @@ private fun previewHomeScreenState(
     isGki2: Boolean = true,
     localVersion: String = "-noroi",
 ) = HomeUiState(
-    appName = "noroiSU",
+    appName = "BjiiSu",
     kernelVersion = KernelVersion(6, 1, 0),
     ksuVersion = ksuVersion,
     lkmMode = lkmMode,

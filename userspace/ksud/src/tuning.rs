@@ -58,8 +58,9 @@ const MIN_APP_UID: u32 = 10000;
 
 const CHARGE_CURRENT_MAX: &str = "/sys/class/power_supply/battery/constant_charge_current_max";
 const CHARGE_CURRENT_MIN_UA: u64 = 1_000_000; // 1.0 A
-const CHARGE_CURRENT_LIMIT_UA: u64 = 10_000_000; // 10.0 A
+const CHARGE_CURRENT_LIMIT_UA: u64 = 15_000_000; // 15.0 A
 const BYPASS_NODES: &[&str] = &[
+    "/sys/class/power_supply/battery/bypass_charging",
     "/sys/class/power_supply/battery/input_suspend",
     "/sys/class/power_supply/bms/input_suspend",
 ];
@@ -74,9 +75,15 @@ const CHARGE_LIMIT_PERCENT_KEY: &str = "charge_limit_percent";
 const CHARGE_LIMIT_MIN_PERCENT: i32 = 70;
 const CHARGE_LIMIT_MAX_PERCENT: i32 = 100;
 const CHARGE_LIMIT_DEFAULT_PERCENT: i32 = 80;
-const CHARGE_LIMIT_RESUME_GAP: i32 = 3;
+const CHARGE_LIMIT_RESUME_GAP: i32 = 5;
 const CHARGE_LIMIT_CHECK_TICKS: u32 = 8;
 const CHARGE_GATES: &[(&str, &str, &str, bool)] = &[
+    (
+        "/sys/class/power_supply/battery/bypass_charging",
+        "1",
+        "0",
+        true,
+    ),
     (
         "/sys/class/power_supply/battery/charging_enabled",
         "0",

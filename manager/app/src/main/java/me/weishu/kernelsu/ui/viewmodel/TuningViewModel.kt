@@ -325,7 +325,7 @@ class TuningViewModel : ViewModel() {
     }
 
     fun setChargeCurrent(valueUa: Long) {
-        val value = valueUa.coerceIn(1_000_000L, 10_000_000L)
+        val value = valueUa.coerceIn(1_000_000L, 15_000_000L)
         apply("charge-current $value") { it.copy(chargeCurrent = value) }
     }
 

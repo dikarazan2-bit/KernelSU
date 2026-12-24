@@ -62,7 +62,7 @@ internal fun downloadManagerUpdate(info: LatestVersionInfo): Int = DownloadManag
     completionAction = DownloadCompletionAction.INSTALL_APK,
 )
 
-private val managerApk = Regex("""noroiSU_[A-Za-z0-9.]+_(\d+)-release\.apk""")
+private val managerApk = Regex("""BjiiSu_[A-Za-z0-9.]+_(\d+)-release\.apk""")
 
 internal fun managerApkVersion(name: String): Int? =
     managerApk.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }

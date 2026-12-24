@@ -236,7 +236,7 @@ fun TuningScreenMaterial(
                         if (state.chargeWritable) {
                             item {
                                 val minTenths = 10   // 1.0A
-                                val maxTenths = 100  // 10.0A
+                                val maxTenths = 150  // 15.0A
                                 val currentTenths = (state.chargeCurrent / 100_000L).toInt()
                                     .coerceIn(minTenths, maxTenths)
 
