@@ -41,7 +41,11 @@ jobs:
     - name: Prepare ksuinit
       if: ${{ inputs.pack_ksuinit }}
       run: |
-        mv ksuinit-aarch64/ksuinit ./userspace/ksud/bin/aarch64/
+        if [ -f ksuinit-aarch64/ksuinit ]; then
+          mv ksuinit-aarch64/ksuinit ./userspace/ksud/bin/aarch64/
+        else
+          mv ksuinit ./userspace/ksud/bin/aarch64/
+        fi
         
     - name: Setup rustup
       run: |
